@@ -9,9 +9,9 @@ const claiming = ref(false)
 async function playHere() {
 	claiming.value = true
 	try {
-		await claimControl()
+		await takeControl()
 	} catch {
-		// claimControl failures set their own lock (e.g. session) through the API error.
+		// takeControl failures set their own lock (e.g. session) through the API error.
 	} finally {
 		claiming.value = false
 	}

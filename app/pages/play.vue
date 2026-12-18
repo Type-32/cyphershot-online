@@ -14,8 +14,9 @@ const feedback = useFeedback()
 const calm = useCalm()
 
 const current = shallowRef<RoomView | null>(null)
+// Start-up claims control and returns the current room in one request; later checks are plain reads.
 async function loadCurrent() {
-	current.value = await callApi<RoomView | null>('rooms/current').catch(() => null)
+	current.value = await (controllerId() ? callApi<RoomView | null>('rooms/current') : takeControl().then(r => r.room)).catch(() => null)
 }
 onMounted(loadCurrent)
 
@@ -46,6 +47,7 @@ const { pause: stopTyping, resume: startTyping } = useIntervalFn(() => {
 async function settle(view: RoomView | undefined) {
 	creating.value = null
 	if (view) {
+		cacheRoom(view)
 		created.value = view
 		typed.value = calm.value ? view.code.length : 0
 		if (!calm.value) startTyping()
@@ -80,6 +82,7 @@ async function submit(value: string[]) {
 	feedback('lock')
 	const view = await join.run({ code: value.join('').toUpperCase() })
 	if (view) {
+		cacheRoom(view)
 		joinState.value = 'accepted'
 		feedback('stamp')
 		await promiseTimeout(calm.value ? beat.touch : beat.minFlight)

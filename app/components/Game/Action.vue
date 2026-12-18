@@ -19,8 +19,24 @@ const emit = defineEmits<{ done: [MatchView] }>()
 
 const { t } = useI18n()
 const feedback = useFeedback()
-const { game, applyGame, refreshGame } = useRoomContext()
-const { run, retry, pending, code, canRetry } = useCommand<MatchView>(() => `games/${game.value?.id}/${props.command}`)
+const { game, applyGame, refresh, predict } = useRoomContext()
+
+// Accepting the cards and voting show at once; the server confirms or the undo runs.
+function guess(body: object) {
+	if (props.command !== 'accept' && props.command !== 'abandon-vote') return
+	return predict((view) => {
+		const match = view.match
+		if (!match || !('board' in match)) return view
+		const { seat, board, pause } = match
+		if (props.command === 'accept') {
+			return { ...view, match: { ...match, board: { ...board, accepted: [...board.accepted, seat], actions: board.actions.filter(a => a !== 'accept') } } }
+		}
+		const votes = pause?.votes.filter(s => s !== seat) ?? []
+		if ('vote' in body && body.vote) votes.push(seat)
+		return { ...view, match: { ...match, pause: pause && { ...pause, votes } } }
+	})
+}
+const { run, retry, pending, code, canRetry } = useCommand<MatchView>(() => `games/${game.value?.id}/${props.command}`, guess)
 const shaking = ref(false)
 const button = useTemplateRef('button')
 
@@ -34,7 +50,7 @@ async function settle(request: Promise<MatchView | undefined>) {
 	if (!code.value) return
 	shaking.value = true
 	// The match moved on: fetch the latest state so the control re-deals.
-	if (code.value === 'STALE_ACTION' || code.value === 'ALREADY_SUBMITTED') void refreshGame()
+	if (code.value === 'STALE_ACTION' || code.value === 'ALREADY_SUBMITTED') void refresh()
 }
 
 function press() {

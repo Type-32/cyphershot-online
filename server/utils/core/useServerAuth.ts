@@ -1,6 +1,8 @@
 import { clearUserSession, getUserSession, replaceUserSession } from '#imports/server'
-import { db, schema } from '@nuxthub/db'
-import { and, eq } from 'drizzle-orm'
+import { schema } from '@nuxthub/db'
+import { db } from '../../db/client'
+import { and, eq, gt, isNotNull, lte, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { type RequestEvent, useRuntimeConfig } from 'nuxt/server'
 import { GameError } from '../../../shared/errors'
 import type { Tx } from '../api'
@@ -10,8 +12,14 @@ import { credentialDigest, generateAccountString, requireActiveSession } from '.
 const { activeSession, user, accountCredential } = schema
 
 type Identity = { userId: string, sessionId: string }
+type Session = typeof activeSession.$inferSelect
 
-export async function identity(event: Parameters<typeof getUserSession>[0]): Promise<Identity> {
+export async function identity(event: RequestEvent | Request): Promise<Identity> {
+	// Reading a missing session would answer with a fresh empty session cookie, which can land after,
+	// and overwrite, a sign-in that finished in parallel.
+	const name = useRuntimeConfig().session.name ?? 'nuxt-auth-session'
+	const cookies = ('req' in event ? event.req.headers : event.headers).get('cookie') ?? ''
+	if (!cookies.split(/;\s*/).some(cookie => cookie.startsWith(`${name}=`))) throw new GameError('SESSION_EXPIRED')
 	const { secure } = await getUserSession(event)
 	if (!secure?.userId || !secure.sessionId) throw new GameError('SESSION_EXPIRED')
 	return { userId: secure.userId, sessionId: secure.sessionId }
@@ -26,10 +34,39 @@ async function lockAccount(tx: Tx, userId: string) {
 	}
 }
 
-export async function authorizeSession(tx: Tx, auth: Identity): Promise<typeof activeSession.$inferSelect> {
+export async function authorizeSession(tx: Tx, auth: Identity): Promise<Session> {
 	await lockAccount(tx, auth.userId)
 	const [session] = await tx.select().from(activeSession).where(eq(activeSession.userId, auth.userId)).for('update')
 	return requireActiveSession(session, auth.sessionId, Date.now())
+}
+
+const notBanned = or(eq(user.banned, false), and(isNotNull(user.banExpires), lte(user.banExpires, sql`now()`)))
+export const profileFields = { id: user.id, username: user.username, role: user.role, avatarUrl: user.avatarUrl }
+
+/**
+ * One query, no row locks, for reads and game commands. A logout or rotation committing meanwhile
+ * applies from the next request, as if this one had arrived a moment earlier.
+ */
+export async function readSession(auth: Identity) {
+	const [row] = await db.select({ session: activeSession, profile: profileFields, banned: user.banned, banExpires: user.banExpires })
+		.from(activeSession).innerJoin(user, eq(user.id, activeSession.userId)).where(eq(activeSession.userId, auth.userId))
+	if (row?.banned && (!row.banExpires || row.banExpires.getTime() > Date.now())) throw new GameError('ACCOUNT_BANNED')
+	return { session: requireActiveSession(row?.session, auth.sessionId, Date.now()), profile: row!.profile }
+}
+
+/** Makes `controllerId` this account's only controller in one statement; returns the one it replaced. */
+export async function claimControl(auth: Identity, controllerId: string) {
+	const previous = alias(activeSession, 'previous')
+	const [row] = await db.update(activeSession).set({ controllerId })
+		.from(previous).innerJoin(user, eq(user.id, previous.userId))
+		.where(and(
+			eq(activeSession.userId, auth.userId), eq(activeSession.id, auth.sessionId), eq(previous.userId, activeSession.userId),
+			gt(activeSession.expiresAt, sql`now()`), notBanned,
+		))
+		.returning({ previous: previous.controllerId })
+	if (row) return row.previous
+	await readSession(auth)
+	throw new GameError('SESSION_REVOKED')
 }
 
 function nextExpiry() {
@@ -37,7 +74,7 @@ function nextExpiry() {
 }
 
 // A profile refresh renews the same session, never restoring a displaced controller.
-export async function renewSession(event: RequestEvent, tx: Tx, session: typeof activeSession.$inferSelect) {
+export async function renewSession(event: RequestEvent, tx: Tx | typeof db, session: Session) {
 	const expiresAt = nextExpiry()
 	if (expiresAt.getTime() - session.expiresAt.getTime() < 86_400_000) return
 	await tx.update(activeSession).set({ expiresAt }).where(eq(activeSession.id, session.id))
@@ -59,7 +96,7 @@ async function startSession(event: RequestEvent, resolveAccount: (tx: Tx) => Pro
 		const userId = await resolveAccount(tx)
 		const [previous] = await tx.select({ id: activeSession.id }).from(activeSession)
 			.where(eq(activeSession.userId, userId)).for('update')
-		const session = { id: sessionId, expiresAt: nextExpiry(), controllerId: null, seenAt: null }
+		const session = { id: sessionId, expiresAt: nextExpiry(), controllerId: null }
 		await tx.insert(activeSession).values({ userId, ...session })
 			.onConflictDoUpdate({ target: activeSession.userId, set: session })
 		return { userId, previous }

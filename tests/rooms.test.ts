@@ -3,20 +3,23 @@ import { PGlite } from '@electric-sql/pglite'
 import { drizzle } from 'drizzle-orm/pglite'
 import { eq } from 'drizzle-orm'
 import * as schema from '../server/db/schema'
-import { dispatch, lockRoom, type PlayRequest } from '../server/utils/game/store'
+import { dispatch, lockRoom, peek, type PlayRequest } from '../server/utils/game/store'
+import { forget, touch } from '../server/utils/live'
 import type { MatchView, RoomView } from '../shared/rooms'
 
 const pg = new PGlite()
 const db = drizzle(pg, { schema })
 const uuid = () => crypto.randomUUID()
-const ids = ['one', 'two', 'three', 'four']
+const ids = ['one', 'two', 'three', 'four', 'five', 'six']
+const withoutTime = (view: unknown) => JSON.parse(JSON.stringify(view, (key, value) => key === 'serverTime' ? undefined : value))
 
 beforeAll(async () => {
 	const migrations = new URL('../server/db/migrations/postgresql/', import.meta.url)
 	const journal = await Bun.file(new URL('meta/_journal.json', migrations)).json()
 	for (const { tag } of journal.entries) await pg.exec(await Bun.file(new URL(`${tag}.sql`, migrations)).text())
 	await db.insert(schema.user).values(ids.map(id => ({ id, username: id })))
-	await db.insert(schema.activeSession).values(ids.map(userId => ({ userId, id: uuid(), seenAt: new Date(), expiresAt: new Date(Date.now() + 60000) })))
+	await db.insert(schema.activeSession).values(ids.map(userId => ({ userId, id: uuid(), expiresAt: new Date(Date.now() + 60000) })))
+	ids.forEach(touch)
 }, 15000)
 afterAll(() => pg.close())
 
@@ -70,10 +73,29 @@ test('join capacity, idempotency, host transfer, and rematch use the migrated co
 
 test('an interrupted transaction cannot leave a membership or a receipt behind', async () => {
 	const create = { resource: 'rooms', command: { type: 'create', mode: 'classic', actionId: uuid() } } as const
+	expect(await peek(db, 'four', { resource: 'rooms' })).toBeNull()
 	await expect(db.transaction(async tx => {
 		await dispatch(tx, 'four', create, [])
 		throw new Error('interrupt')
 	})).rejects.toThrow('interrupt')
 	expect(await send('four', { resource: 'rooms' })).toBeNull()
 	expect(await send('four', create)).toMatchObject({ status: 'lobby', members: [{ userId: 'four' }] })
+})
+
+test('lock-free reads match the locked path and defer to it when something is due', async () => {
+	const create = { resource: 'rooms', command: { type: 'create', mode: 'coop', actionId: uuid() } } as const
+	const lobby = await send('five', create) as RoomView
+	await send('six', { resource: 'rooms', command: { type: 'join', code: lobby.code, actionId: uuid() } })
+	for (const actor of ['five', 'six']) await send(actor, { resource: 'rooms', id: lobby.id, command: { type: 'ready', ready: true, actionId: uuid() } })
+	const started = await send('five', { resource: 'rooms', id: lobby.id, command: { type: 'start', actionId: uuid() } }) as RoomView
+	expect(started.match).toMatchObject({ status: 'playing', seat: 0, board: { phase: 'setup' } })
+	const read = { resource: 'rooms', id: lobby.id } as const
+	expect(withoutTime(await peek(db, 'six', read))).toEqual(withoutTime(await send('six', read)))
+	expect(withoutTime(await peek(db, 'six', { resource: 'rooms' }))).toEqual(withoutTime(await send('six', read)))
+	await expect(peek(db, 'one', read)).rejects.toThrow('NOT_ROOM_MEMBER')
+	// A player dropping out changes the match: the read hands over to the locked path, which pauses it.
+	forget('six')
+	expect(await peek(db, 'five', read)).toBeUndefined()
+	expect(await send('five', { resource: 'games', id: started.gameId! })).toMatchObject({ pause: { missing: [{ seat: 1, reason: 'offline' }] } })
+	expect(await peek(db, 'five', { resource: 'games', id: started.gameId! })).toMatchObject({ pause: { missing: [{ seat: 1 }] } })
 })

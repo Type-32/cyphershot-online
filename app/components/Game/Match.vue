@@ -17,7 +17,7 @@ type Spec = {
 const emit = defineEmits<{ dismiss: [] }>()
 const { t } = useI18n()
 const feedback = useFeedback()
-const { room, game, applyGame, refreshGame, reconnects } = useRoomContext()
+const { room, game, applyGame, refresh, reconnects } = useRoomContext()
 const { presented, beat: current, skip } = useDirector(game, reconnects)
 
 /** Latest view: drives controls. */
@@ -112,7 +112,7 @@ function settle(cmd: Command, view: MatchView | undefined, reverse?: () => void)
 	if (view) return applyGame(view)
 	reverse?.()
 	// The match moved on: show the latest state.
-	if (cmd.code.value === 'STALE_ACTION' || cmd.code.value === 'ALREADY_SUBMITTED') void refreshGame()
+	if (cmd.code.value === 'STALE_ACTION' || cmd.code.value === 'ALREADY_SUBMITTED') void refresh()
 }
 
 // Co-op hides my shot until my partner fires too; remember where I fired meanwhile.

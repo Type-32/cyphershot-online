@@ -1,6 +1,8 @@
+import { useMutation } from '@pinia/colada'
 import { promiseTimeout } from '@vueuse/core'
 import { z } from 'zod'
 import { errorStatus, GameError, type ErrorCode } from '#shared/errors'
+import type { RoomView } from '#shared/rooms'
 
 export type Lock = 'session' | 'controller' | 'banned'
 export const useLock = () => useState<Lock | null>('lock', () => null)
@@ -18,12 +20,21 @@ export function errorCode(error: unknown): ErrorCode {
 	return errorBody.safeParse(error).data?.data.data.code ?? 'SERVICE_UNAVAILABLE'
 }
 
-/** Take control of this account's seat from this tab; supersedes any other tab or device. */
-export async function claimControl() {
-	const { controllerId } = await $fetch<{ controllerId: string }>('/api/v1/controller', { method: 'POST' })
-	useControllerId().value = controllerId
+/**
+ * Takes control of this account's seat from this tab (superseding any other tab or device) and returns
+ * the current room, which is also cached, in one round trip.
+ */
+export async function takeControl() {
+	const result = await $fetch<{ controllerId: string, room: RoomView | null }>('/api/v1/start', { method: 'POST' }).catch((error) => {
+		const code = errorCode(error)
+		const lock = locks[code]
+		if (lock) useLock().value = lock
+		throw new GameError(code)
+	})
+	useControllerId().value = result.controllerId
 	useLock().value = null
-	return controllerId
+	if (result.room) cacheRoom(result.room)
+	return result
 }
 
 export function controllerId() {
@@ -34,7 +45,7 @@ export function controllerId() {
 export async function callApi<T>(path: string, options: { method?: 'GET' | 'POST', body?: object } = {}): Promise<T> {
 	for (let attempt = 0; ; attempt++) {
 		try {
-			const id = controllerId() ?? await claimControl()
+			const id = controllerId() ?? (await takeControl()).controllerId
 			return await $fetch<T>(`/api/v1/${path}`, { ...options, retry: false, headers: { 'X-Controller-ID': id } })
 		} catch (error) {
 			const code = errorCode(error)
@@ -46,25 +57,30 @@ export async function callApi<T>(path: string, options: { method?: 'GET' | 'POST
 	}
 }
 
-/** One control's command: one actionId per submission, reused by `retry()`. */
-export function useCommand<T>(path: MaybeRefOrGetter<string>) {
-	const pending = ref(false)
+/**
+ * One control's command: one actionId per submission, reused by `retry()`. `predict` may show the
+ * likely result at once and returns its undo, run if the server refuses.
+ */
+export function useCommand<T>(path: MaybeRefOrGetter<string>, predict?: (body: object) => (() => void) | undefined) {
 	const code = ref<ErrorCode | null>(null)
 	let last: object | undefined
+	const { mutateAsync, asyncStatus } = useMutation({
+		mutation: (body: object) => callApi<T>(toValue(path), { method: 'POST', body }),
+		onMutate: body => ({ undo: predict?.(body) }),
+		onError: (_error, _body, context) => context.undo?.(),
+	})
+	const pending = computed(() => asyncStatus.value === 'loading')
 
 	async function send(body: object): Promise<T | undefined> {
 		if (pending.value) return
-		pending.value = true
 		code.value = null
 		try {
-			const result = await callApi<T>(toValue(path), { method: 'POST', body })
+			const result = await mutateAsync(body)
 			last = undefined
 			return result
 		} catch (error) {
 			code.value = errorCode(error)
 			if (!retryable[code.value]) last = undefined
-		} finally {
-			pending.value = false
 		}
 	}
 

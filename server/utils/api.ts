@@ -1,9 +1,10 @@
 import { createError, defineHandler, getRequestIP, isNuxtError, type RequestEvent, useRuntimeConfig } from 'nuxt/server'
-import type { db } from '@nuxthub/db'
+import type { db } from '../db/client'
 import { ZodError } from 'zod'
 import { errorStatus, GameError, type ErrorCode } from '../../shared/errors'
 
-export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+export type Db = typeof db
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
 
 export function checkOrigin(request: Pick<Request, 'url' | 'headers'>) {
 	const url = useRuntimeConfig().public.siteUrl || request.url
