@@ -1,0 +1,86 @@
+{
+  "rooms": {
+    "modes": {
+      "classic": "Classic",
+      "coop": "Co-op"
+    },
+    "status": {
+      "lobby": "In the lobby",
+      "playing": "Match running"
+    },
+    "play": {
+      "title": "Play",
+      "heading": "Mission control",
+      "create": "Create a room",
+      "creating": "Opening a room…",
+      "join": "Join with a code",
+      "or": "or"
+    },
+    "resume": {
+      "title": "You are in room {code}",
+      "description": "{mode} · {status}",
+      "action": "Return to room"
+    },
+    "mode": {
+      "classic": {
+        "players": "4 players",
+        "body": "Two teams of two. Each Informant guides their Agent to the enemy flag."
+      },
+      "coop": {
+        "players": "2 players",
+        "body": "One shared score. Each of you describes a flag and hunts the other's."
+      }
+    },
+    "created": {
+      "title": "Room opened",
+      "hint": "Send the link to your players, then step inside.",
+      "enter": "Enter room"
+    },
+    "join": {
+      "label": "Room code",
+      "hint": "Six characters. It submits itself.",
+      "checking": "Checking the code…",
+      "accepted": "Access granted"
+    },
+    "invite": {
+      "copy": "Copy invite link",
+      "copied": "Copied",
+      "manual": "Copy this link by hand:"
+    },
+    "room": {
+      "title": "Room {code}",
+      "loading": "Opening the room…",
+      "back": "Back to play",
+      "goElsewhere": "Go to room {code}",
+      "leaveElsewhere": "Leave that room and join this one"
+    },
+    "lobby": {
+      "code": "Room code",
+      "leave": "Leave",
+      "takeSeat": "Take seat",
+      "taking": "Taking seat…",
+      "randomSeat": "Random seat",
+      "you": "You",
+      "host": "Host",
+      "online": "Online",
+      "offline": "Offline",
+      "ready": "Ready",
+      "notReady": "Not ready",
+      "setReady": "I'm ready",
+      "setUnready": "Not ready yet",
+      "cleared": "Cleared",
+      "start": "Start match",
+      "rematch": "Rematch",
+      "waitingHost": "Waiting for the host to start",
+      "needSeats": "Waiting for {count} more player | Waiting for {count} more players",
+      "needOnline": "Waiting for every player to come online",
+      "needReady": "Waiting for every player to be ready",
+      "empty": "Empty seat"
+    },
+    "roles": {
+      "informant": "Sees the enemy flag and gives clues.",
+      "agent": "Hears the clues and guesses where the flag is.",
+      "partner": "Gives clues for one flag and guesses the other."
+    }
+  }
+}

@@ -1,6 +1,4 @@
-import { defineHandler, sendRedirect } from "nuxt/server";
+import { api } from '../../../utils/api'
+import { logout } from '../../../utils/core/useServerAuth'
 
-export default defineHandler(async (event) => {
-	await clearUserSession(event);
-	return sendRedirect(event, "/signin");
-});
+export default api(logout)

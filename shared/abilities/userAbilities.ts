@@ -1,44 +1,23 @@
-import type {User, UserInsert} from "#shared/types/db";
-import {satisfies} from "#shared/utils/roles";
+import { defineAbility } from 'nuxt-authorization/utils'
+import type { Profile } from '../profile'
+import { satisfies } from '../utils/roles'
 
-export function userAbilities() {
-	return {
-		listUsers: defineAbility((user: User) => {
-			return satisfies(user, { minRole: 'admin' })
-		}),
+function canModerate(user: Profile, target: Profile) {
+	return user.id !== target.id && target.role !== 'admin' &&
+		satisfies(user, { minRole: target.role === 'moderator' ? 'admin' : 'moderator' })
+}
 
-		getUser: defineAbility((user: User) => {
-			return satisfies(user)
-		}),
-
-		editUser: defineAbility((user: User, targetUser?: User) => {
-			if (!targetUser) return false;
-			return satisfies(user, { minRole: 'admin' }) || user.id === targetUser.id
-		}),
-
-		deleteUser: defineAbility((user: User, targetUser?: User) => {
-			if (!targetUser) return false;
-			return satisfies(user, { minRole: 'admin' }) && user.id !== targetUser.id
-		}),
-
-		promoteUser: defineAbility((user: User, targetUser?: User) => {
-			if (!targetUser) return false;
-			return satisfies(user, { minRole: 'moderator' }) && targetUser.role === 'user'
-		}),
-
-		demoteUser: defineAbility((user: User, targetUser?: User) => {
-			if (!targetUser) return false;
-			return satisfies(user, { minRole: 'moderator' }) && satisfies(targetUser, { minRole: 'moderator' })
-		}),
-
-		banUser: defineAbility((user: User, targetUser?: User) => {
-			if (!targetUser) return false;
-			return satisfies(user, { minRole: 'moderator' })
-		}),
-
-		unbanUser: defineAbility((user: User, targetUser?: User) => {
-			if (!targetUser) return false;
-			return satisfies(user, { minRole: 'moderator' })
-		})
-	}
+export const userAbilities = {
+	listUsers: defineAbility((user: Profile) => satisfies(user, { minRole: 'admin' })),
+	getUser: defineAbility((user: Profile) => satisfies(user)),
+	editUser: defineAbility((user: Profile, target: Profile) =>
+		satisfies(user) && (user.id === target.id || user.role === 'admin')),
+	deleteUser: defineAbility((user: Profile, target: Profile) =>
+		satisfies(user, { minRole: 'admin' }) && user.id !== target.id),
+	promoteUser: defineAbility((user: Profile, target: Profile) =>
+		target.role === 'user' && canModerate(user, target)),
+	demoteUser: defineAbility((user: Profile, target: Profile) =>
+		target.role === 'moderator' && canModerate(user, target)),
+	banUser: defineAbility(canModerate),
+	unbanUser: defineAbility(canModerate),
 }

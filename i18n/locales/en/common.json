@@ -1,0 +1,85 @@
+{
+  "app": {
+    "description": "A mindreading game for two or four agents. Describe a secret point on a two-word grid in three words or fewer, and find your partner's."
+  },
+  "nav": {
+    "play": "Play",
+    "account": "Account",
+    "signIn": "Sign in",
+    "signOut": "Sign out"
+  },
+  "feedback": {
+    "title": "Sound and effects",
+    "sound": "Sound",
+    "vibration": "Vibration",
+    "reduce": "Reduce effects"
+  },
+  "common": {
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "continue": "Continue",
+    "back": "Back",
+    "copy": "Copy",
+    "copied": "Copied",
+    "reconnecting": "Reconnecting…"
+  },
+  "seats": {
+    "classic": ["Red Informant", "Red Agent", "Blue Informant", "Blue Agent"],
+    "coop": ["Agent North", "Agent South"]
+  },
+  "teams": {
+    "red": "Red",
+    "blue": "Blue",
+    "coop": "Team"
+  },
+  "lock": {
+    "controller": {
+      "title": "Open elsewhere",
+      "body": "This account is now playing in another tab or device. Your seat is safe.",
+      "action": "Play here"
+    },
+    "session": {
+      "title": "Signed out",
+      "body": "Your account was signed in on another device, or this session ended.",
+      "action": "Sign in again"
+    },
+    "banned": {
+      "title": "Account suspended",
+      "body": "This account can no longer play. Contact the site operator if you think this is a mistake."
+    }
+  },
+  "errors": {
+    "INVALID_CREDENTIAL": "That account string does not match any account.",
+    "SESSION_EXPIRED": "Your session has ended. Sign in again.",
+    "SESSION_REVOKED": "You were signed in on another device.",
+    "CONTROLLER_REVOKED": "This account is playing in another tab or device.",
+    "ACCOUNT_BANNED": "This account is suspended.",
+    "NOT_ROOM_MEMBER": "You are not in this room.",
+    "NOT_HOST": "Only the host can do that.",
+    "INVALID_ROLE": "Your seat cannot do that.",
+    "INVALID_ORIGIN": "This request came from another site and was blocked.",
+    "ROOM_NOT_FOUND": "No room has that code. Check it and try again.",
+    "GAME_NOT_FOUND": "That match does not exist or you were not in it.",
+    "USER_NOT_FOUND": "That account does not exist.",
+    "ACCOUNT_IN_USE": "This account has match history and cannot be deleted.",
+    "ROOM_FULL": "That room is full.",
+    "ALREADY_IN_ROOM": "You are already in another room. Leave it first.",
+    "SEAT_TAKEN": "Someone took that seat first.",
+    "PLAYERS_NOT_READY": "Every seat must be filled, online and ready.",
+    "GAME_IN_PROGRESS": "A match is already running in this room.",
+    "GAME_PAUSED": "The match is paused.",
+    "GAME_FINISHED": "The match is over.",
+    "GAME_ABANDONED": "The match was abandoned.",
+    "INVALID_PHASE": "That is not possible right now.",
+    "ALREADY_SUBMITTED": "That was already submitted.",
+    "STALE_ACTION": "The match moved on. Showing the latest state.",
+    "FLAG_PLACEMENT_DENIED": "You cannot move your flag now.",
+    "INVALID_INPUT": "Something in that request was not valid.",
+    "INVALID_COORDINATE": "That point is off the grid.",
+    "INVALID_CLUE": "Clues are one to three words, with no scale words, letters A–F on their own, or numbers.",
+    "RATE_LIMITED": "Too many attempts. Wait a moment.",
+    "INTERNAL_ERROR": "Something went wrong on our side.",
+    "SERVICE_UNAVAILABLE": "Can't reach the server. Your input is kept.",
+    "REQUEST_TIMEOUT": "The server took too long. Your input is kept."
+  }
+}

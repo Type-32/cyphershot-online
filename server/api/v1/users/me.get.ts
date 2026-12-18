@@ -1,8 +1,4 @@
-import { defineHandler } from "nuxt/server";
-import {useServerAuth} from "#server/utils/core/useServerAuth";
+import { api } from '../../../utils/api'
+import { currentProfile } from '../../../utils/core/useServerUsers'
 
-export default defineHandler(async (event) => {
-	const $auth = useServerAuth()
-
-	return await $auth.requireUser(event)
-})
+export default api(event => currentProfile(event, true))

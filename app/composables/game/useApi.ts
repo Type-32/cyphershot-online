@@ -1,0 +1,79 @@
+import { promiseTimeout } from '@vueuse/core'
+import { z } from 'zod'
+import { errorStatus, GameError, type ErrorCode } from '#shared/errors'
+
+export type Lock = 'session' | 'controller' | 'banned'
+export const useLock = () => useState<Lock | null>('lock', () => null)
+const useControllerId = () => useState<string | null>('controller', () => null)
+
+const locks: Partial<Record<ErrorCode, Lock>> = {
+	SESSION_EXPIRED: 'session', SESSION_REVOKED: 'session', CONTROLLER_REVOKED: 'controller', ACCOUNT_BANNED: 'banned',
+}
+const retryable: Partial<Record<ErrorCode, true>> = { SERVICE_UNAVAILABLE: true, REQUEST_TIMEOUT: true, INTERNAL_ERROR: true }
+const errorBody = z.object({ data: z.object({ data: z.object({ code: z.enum(Object.keys(errorStatus) as [ErrorCode]) }) }) })
+
+export function errorCode(error: unknown): ErrorCode {
+	if (error instanceof GameError) return error.code
+	// No recognisable response means the network or server is unreachable.
+	return errorBody.safeParse(error).data?.data.data.code ?? 'SERVICE_UNAVAILABLE'
+}
+
+/** Take control of this account's seat from this tab; supersedes any other tab or device. */
+export async function claimControl() {
+	const { controllerId } = await $fetch<{ controllerId: string }>('/api/v1/controller', { method: 'POST' })
+	useControllerId().value = controllerId
+	useLock().value = null
+	return controllerId
+}
+
+export function controllerId() {
+	return useControllerId().value
+}
+
+/** Same-origin API call with the controller header, retried with the same body when the server was unreachable. */
+export async function callApi<T>(path: string, options: { method?: 'GET' | 'POST', body?: object } = {}): Promise<T> {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			const id = controllerId() ?? await claimControl()
+			return await $fetch<T>(`/api/v1/${path}`, { ...options, retry: false, headers: { 'X-Controller-ID': id } })
+		} catch (error) {
+			const code = errorCode(error)
+			const lock = locks[code]
+			if (lock) useLock().value = lock
+			if (!retryable[code] || attempt >= 2) throw new GameError(code)
+			await promiseTimeout(800 * 2 ** attempt)
+		}
+	}
+}
+
+/** One control's command: one actionId per submission, reused by `retry()`. */
+export function useCommand<T>(path: MaybeRefOrGetter<string>) {
+	const pending = ref(false)
+	const code = ref<ErrorCode | null>(null)
+	let last: object | undefined
+
+	async function send(body: object): Promise<T | undefined> {
+		if (pending.value) return
+		pending.value = true
+		code.value = null
+		try {
+			const result = await callApi<T>(toValue(path), { method: 'POST', body })
+			last = undefined
+			return result
+		} catch (error) {
+			code.value = errorCode(error)
+			if (!retryable[code.value]) last = undefined
+		} finally {
+			pending.value = false
+		}
+	}
+
+	return {
+		pending,
+		code,
+		/** True when the last failure may still have been applied: offer a manual retry with the same action. */
+		canRetry: computed(() => !!code.value && !!retryable[code.value]),
+		run: (body: object = {}) => send(last = { ...body, actionId: crypto.randomUUID() }),
+		retry: () => last ? send(last) : Promise.resolve(undefined),
+	}
+}

@@ -1,0 +1,113 @@
+{
+  "game": {
+    "hud": {
+      "label": "Match status",
+      "pips": "{filled} of {total}",
+      "online": "Online",
+      "offline": "Connection lost",
+      "you": "you",
+      "accepted": "Accepted the axes",
+      "thinking": "Thinking"
+    },
+    "phase": {
+      "writing": "Writing",
+      "aiming": "Aiming",
+      "done": "Done"
+    },
+    "round": {
+      "setup": "Briefing",
+      "of": "Round {round} of 3",
+      "tiebreak": "Tiebreak"
+    },
+    "setup": {
+      "title": "Choose the axes",
+      "hint": "Everyone must accept the two scales. Anyone can redraw.",
+      "redraw": "Redraw",
+      "accept": "Accept",
+      "waiting": "Accepted · waiting for everyone | Accepted · waiting for 1 more | Accepted · waiting for {count} more"
+    },
+    "boards": {
+      "attack": "Attack",
+      "defence": "Defence",
+      "intel": "Intel",
+      "clue": "Your target",
+      "guess": "Guess",
+      "plantHint": "Your flag was hit. Plant a new one: drag it, click a point, or use the arrow keys and Enter.",
+      "locked": "Shot locked at {coordinate}. Waiting for your partner."
+    },
+    "clue": {
+      "title": "Clue",
+      "label": "Clue, up to three words",
+      "placeholder": "up to 3 words",
+      "avoid": "Not allowed:",
+      "scaleWords": "Scale words you cannot use",
+      "count": "no words | 1 of 3 words | {count} of 3 words",
+      "rules": "Remove the struck words: no scale words, no numbers, no single letters A–F.",
+      "send": "Send",
+      "sending": "Sending clue",
+      "sent": "Sent",
+      "sealed": "Sealed",
+      "idle": "Waiting for the next round",
+      "from": "Clue from {name}",
+      "partner": "Your partner's clue",
+      "awaiting": "Awaiting clue…"
+    },
+    "record": {
+      "title": "Record",
+      "open": "Record ({count})",
+      "empty": "No shots yet.",
+      "round": "R{round}",
+      "hidden": "— hidden —"
+    },
+    "result": {
+      "hit": "Hit",
+      "miss": "Miss"
+    },
+    "results": {
+      "label": "Match result",
+      "wins": "{team} wins",
+      "draw": "Draw",
+      "complete": "Mission complete",
+      "of": "{score} of 6 targets found",
+      "ranks": ["Rookie", "Field Agent", "Operative", "Handler", "Spymaster", "Legend"],
+      "lobby": "Back to lobby"
+    },
+    "pause": {
+      "title": "Signal lost",
+      "waiting": "Waiting for {names}",
+      "ring": "{seconds} seconds until the match is abandoned",
+      "vote": "End match",
+      "withdraw": "Withdraw vote",
+      "tally": "{n} of {m}",
+      "stillThere": "Still there?",
+      "stillThereHint": "The match is paused until you come back.",
+      "back": "I'm back",
+      "backOnline": "Back online"
+    },
+    "inactive": {
+      "warning": "Your move · {time} left"
+    },
+    "quit": {
+      "open": "Quit",
+      "title": "Quit the match?",
+      "body": "Quitting ends the match for everyone. Nobody wins.",
+      "confirm": "Quit match"
+    },
+    "aborted": {
+      "title": "Mission aborted",
+      "reasons": {
+        "player_quit": "{name} quit the match.",
+        "reconnect_timeout": "{name} did not reconnect in time.",
+        "inactivity_timeout": "{name} was inactive for too long.",
+        "unanimous_vote": "Everyone still connected voted to end the match.",
+        "player_banned": "{name} was removed from the game."
+      }
+    },
+    "live": {
+      "shot": "Shot at {coordinate}: {result}.",
+      "clue": "Clue received: {clue}",
+      "paused": "Match paused. {seconds} seconds left for the missing player to return.",
+      "resumed": "Match resumed."
+    }
+  }
+}

@@ -1,20 +1,5 @@
-import { defineHandler, getRouterParams, readValidatedBody } from 'nuxt/server';
-import { z } from 'zod';
-import {useServerUsers} from "#server/utils/core/useServerUsers";
+import { readBody } from 'nuxt/server'
+import { api } from '../../../../utils/api'
+import { banBody, handleUser } from '../../../../utils/core/useServerUsers'
 
-const routeParamsSchema = z.object({
-	userId: z.coerce.string()
-})
-
-const bodySchema = z.object({
-	banReason: z.string().optional(),
-	banExpires: z.coerce.date().optional()
-})
-
-export default defineHandler(async event => {
-	const { userId } = routeParamsSchema.parse(getRouterParams(event))
-	const { banReason, banExpires } = await readValidatedBody(event, bodySchema)
-	const { banUserHandler } = useServerUsers()
-
-	return await banUserHandler(event, userId, banReason, banExpires)
-})
+export default api(async event => handleUser(event, { type: 'banUser', ban: banBody.parse(await readBody(event) ?? {}) }))

@@ -1,8 +1,76 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
 
-@theme static {
-	--font-sans: "Geist", "Inter", sans-serif;
-	--font-mono: "Geist Mono", "JetBrains Mono", "Consolas", monospace, sans-serif;
-	--font-brand: "Space Grotesk", "Geist";
+@theme {
+  --font-sans: 'Geist', sans-serif;
+  --font-mono: 'Geist Mono', monospace;
+  --font-brand: 'Special Elite', 'Courier New', monospace;
 }
+
+:root {
+  --ui-radius: 0.125rem;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
+}
+
+:root, .light {
+  --ui-bg: var(--ui-color-neutral-100);
+  --ui-bg-muted: var(--ui-color-neutral-50);
+  --ui-bg-elevated: var(--ui-color-neutral-50);
+  --ui-bg-accented: var(--ui-color-neutral-200);
+  --ui-text: var(--ui-color-neutral-900);
+  --ui-text-highlighted: var(--ui-color-neutral-950);
+}
+
+.dark {
+  --ui-bg: var(--ui-color-neutral-950);
+  --ui-bg-muted: var(--ui-color-neutral-900);
+  --ui-bg-elevated: var(--ui-color-neutral-900);
+  --ui-bg-accented: var(--ui-color-neutral-800);
+  --ui-text: var(--ui-color-neutral-100);
+  --ui-text-highlighted: var(--ui-color-neutral-50);
+}
+
+body {
+  background-image: radial-gradient(color-mix(in oklab, var(--ui-text) 10%, transparent) 1px, transparent 1.5px);
+  background-size: 22px 22px;
+}
+
+/* One variable per team surface; marks, chips and glows inherit it. */
+[data-team='red'] { --team: var(--ui-crimson); }
+[data-team='blue'] { --team: var(--ui-cobalt); }
+[data-team='coop'] { --team: var(--ui-primary); }
+
+@utility paper {
+  background-color: var(--ui-bg-elevated);
+  background-image: var(--grain);
+}
+
+/* Dossier card: paper with a folded corner. */
+@utility dossier {
+  position: relative;
+  background-color: var(--ui-bg-elevated);
+  background-image: var(--grain);
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--ui-text) 8%, transparent), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 18px;
+    height: 18px;
+    background: linear-gradient(225deg, var(--ui-bg) 50%, var(--ui-bg-accented) 50%);
+  }
+}
+
+@keyframes breathe { 50% { opacity: 0.55; } }
+@keyframes blink { 50% { opacity: 0.15; } }
+@keyframes nudge { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+@utility animate-breathe { animation: breathe 3.2s ease-in-out infinite; }
+@utility animate-blink { animation: blink 1s steps(2, start) infinite; }
+@utility animate-nudge { animation: nudge 0.3s ease-in-out 2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-breathe, .animate-blink, .animate-nudge { animation: none; }
+}
+.reduce-effects .animate-breathe, .reduce-effects .animate-blink, .reduce-effects .animate-nudge { animation: none; }

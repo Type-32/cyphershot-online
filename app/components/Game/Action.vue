@@ -1,0 +1,68 @@
+<script setup lang="ts">
+import type { ButtonProps } from '@nuxt/ui'
+import type { MatchView } from '#shared/rooms'
+
+/** One match command as a button: in-flight state, applied result, reason and manual retry beside it on failure. */
+const props = defineProps<{
+	command: 'redraw' | 'accept' | 'quit' | 'abandon-vote' | 'return'
+	body?: object
+	label: string
+	icon?: string
+	color?: ButtonProps['color']
+	variant?: ButtonProps['variant']
+	disabled?: boolean
+	/** Inactivity warning: this is the control the server waits for. */
+	pulse?: boolean
+	block?: boolean
+}>()
+const emit = defineEmits<{ done: [MatchView] }>()
+
+const { t } = useI18n()
+const feedback = useFeedback()
+const { game, applyGame, refreshGame } = useRoomContext()
+const { run, retry, pending, code, canRetry } = useCommand<MatchView>(() => `games/${game.value?.id}/${props.command}`)
+const shaking = ref(false)
+const button = useTemplateRef('button')
+
+async function settle(request: Promise<MatchView | undefined>) {
+	const view = await request
+	if (view) {
+		applyGame(view)
+		emit('done', view)
+		return
+	}
+	if (!code.value) return
+	shaking.value = true
+	// The match moved on: fetch the latest state so the control re-deals.
+	if (code.value === 'STALE_ACTION' || code.value === 'ALREADY_SUBMITTED') void refreshGame()
+}
+
+function press() {
+	feedback('press')
+	void settle(run(props.body))
+}
+
+defineExpose({ focus: () => (button.value?.$el as HTMLElement | undefined)?.focus() })
+</script>
+
+<template>
+	<div class="flex flex-col gap-1" :class="block ? 'items-stretch' : 'items-start'">
+		<UButton
+			ref="button"
+			:label="label"
+			:icon="icon"
+			:color="color"
+			:variant="variant"
+			:block="block"
+			:loading="pending"
+			:disabled="disabled"
+			:class="{ 'animate-nudge': shaking, 'animate-breathe': pulse && !pending }"
+			@animationend="shaking = false"
+			@click="press"
+		/>
+		<p v-if="code" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
+			{{ t(`errors.${code}`) }}
+			<UButton v-if="canRetry" size="xs" variant="link" color="error" :label="t('common.retry')" :loading="pending" @click="settle(retry())" />
+		</p>
+	</div>
+</template>

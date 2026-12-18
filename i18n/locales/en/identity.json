@@ -1,0 +1,96 @@
+{
+  "identity": {
+    "landing": {
+      "kicker": "Classified · Eyes only",
+      "title": "Read your partner's mind",
+      "pitch": "Two word scales make a grid. One agent knows where the flag is and may say three words. The other has one shot to find it.",
+      "steps": {
+        "plant": {
+          "title": "Plant",
+          "body": "Two word cards set the axes, such as cold to hot and soft to hard. A flag hides at one point of the grid."
+        },
+        "describe": {
+          "title": "Describe",
+          "body": "The Informant sees the flag and describes its spot in three words or fewer."
+        },
+        "shoot": {
+          "title": "Shoot",
+          "body": "The Agent reads the clue and fires at one point. Hit the flag to score."
+        }
+      },
+      "modes": {
+        "classic": {
+          "title": "Classic",
+          "players": "4 players",
+          "body": "Red against Blue. Each team has an Informant and an Agent, racing to find the other team's flag."
+        },
+        "coop": {
+          "title": "Co-op",
+          "players": "2 players",
+          "body": "Two partners take turns describing and guessing, and score together."
+        }
+      },
+      "welcome": "Welcome back, {name}",
+      "continue": "Continue to operations"
+    },
+    "signup": {
+      "title": "Create account",
+      "body": "No email and no password. You get an account string: it is your only key.",
+      "name": "Display name",
+      "nameHelp": "Other players see this name.",
+      "submit": "Create account",
+      "pending": "Creating account",
+      "failed": "Account not created",
+      "haveString": "Already have an account string?",
+      "signIn": "Sign in"
+    },
+    "reveal": {
+      "title": "Your account string",
+      "warning": "Save it in a password manager or somewhere safe. There is no recovery: if you lose it, you lose the account. Anyone with it can sign in as you.",
+      "label": "Account string",
+      "copied": "Copied",
+      "manual": "Copying is blocked here. The string is selected: copy it with Ctrl+C or Cmd+C.",
+      "saved": "I saved it"
+    },
+    "signin": {
+      "kicker": "Restricted access",
+      "title": "Sign in",
+      "body": "Enter or paste your account string. Spaces and hyphens are ignored.",
+      "label": "Account string",
+      "show": "Show account string",
+      "hide": "Hide account string",
+      "submit": "Sign in",
+      "wait": "Wait {seconds}s",
+      "denied": "Access denied",
+      "create": "No account yet? Create one"
+    },
+    "enroll": {
+      "title": "Enroll account",
+      "body": "Create an account string for your existing account. After this, you sign in with the string.",
+      "submit": "Create my account string",
+      "back": "Back to sign in",
+      "link": "Enroll an existing Neo ID account",
+      "failed": "Could not verify your old account.",
+      "denied": "Only existing accounts without a string can enroll. Try enrolling again."
+    },
+    "account": {
+      "kicker": "Personnel file",
+      "title": "Account",
+      "name": "Identity",
+      "save": "Save",
+      "saved": "Saved",
+      "signOutFailed": "Not signed out"
+    },
+    "rotate": {
+      "title": "Account string",
+      "body": "Replace your account string if someone else may have seen it.",
+      "open": "Replace account string",
+      "confirmTitle": "Replace account string?",
+      "confirmBody": "Your current string stops working immediately. You will see the new one once and there is no recovery.",
+      "confirm": "Replace",
+      "pending": "Replacing account string",
+      "uncertain": "The change may have gone through. Stay signed in and replace the string again to get one you can see.",
+      "done": "Done"
+    }
+  }
+}

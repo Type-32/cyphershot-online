@@ -11,7 +11,9 @@ export default defineNuxtConfig({
 		'@nuxthub/core',
 		'@vueuse/nuxt',
 		'nuxt-security',
-		'motion-v/nuxt'
+		'motion-v/nuxt',
+		'@pinia/nuxt',
+		'@pinia/colada-nuxt'
 	],
 
 	devtools: {
@@ -27,6 +29,9 @@ export default defineNuxtConfig({
 		},
 	},
 
+	nitro: {
+		features: { websocket: true },
+	},
 	hub: {
 		db: {
 			dialect: 'postgresql',
@@ -38,19 +43,44 @@ export default defineNuxtConfig({
 
 	css: ['~/assets/css/main.css'],
 
-	routeRules: {
-		'/': {prerender: true}
+	imports: { dirs: ['composables/**'] },
+
+	ui: {
+		theme: {
+			colors: ['primary', 'secondary', 'success', 'info', 'warning', 'error', 'crimson', 'cobalt'],
+		},
 	},
+
+	colorMode: { preference: 'dark', fallback: 'dark' },
+
+	i18n: {
+		defaultLocale: 'en',
+		strategy: 'no_prefix',
+		locales: [{ code: 'en', language: 'en-US', files: ['en/common.json', 'en/identity.json', 'en/rooms.json', 'en/game.json', 'en/board.json'] }],
+	},
+
+	routeRules: {
+		'/': { prerender: true },
+		// Personalised views never enter a server payload or shared cache.
+		'/play': { ssr: false },
+		'/room/**': { ssr: false },
+		'/account': { ssr: false },
+		'/dev/**': { ssr: false },
+	},
+
+	auth: { serverUtilsOnly: true },
 
 	security: {
 		headers: {
 			contentSecurityPolicy: {
 				'img-src': ["'self'", 'data:', 'https:', 'blob:'],
+				'upgrade-insecure-requests': process.env.NODE_ENV === 'production',
 			},
 			crossOriginEmbedderPolicy: false, // TODO: Find a better solution than disabling this security measure.
 		},
 		rateLimiter: {
-			interval: 100000,
+			interval: 60000,
+			tokensPerInterval: 300,
 		}
 	},
 
@@ -60,11 +90,11 @@ export default defineNuxtConfig({
 	},
 
 	runtimeConfig: {
-		oauth: {
-			github: {
-				clientId: '',
-				clientSecret: ''
-			}
+		credentialSecret: '',
+		oauthLogto: { clientId: '', clientSecret: '', discoveryUrl: '' },
+		session: {
+			maxAge: 30 * 24 * 60 * 60,
+			cookie: { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' },
 		},
 		public: {
 			siteName: '',

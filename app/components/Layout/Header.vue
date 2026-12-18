@@ -1,91 +1,37 @@
 <script setup lang="ts">
-import type { DropdownMenuItem, NavigationMenuItem } from "@nuxt/ui";
-import { useAuthSession } from "~/composables/core/useAuthSession";
-import Logo from "~/components/Logo.vue";
-const $as = useAuthSession();
-const $rc = useRuntimeConfig();
+import type { DropdownMenuItem } from '@nuxt/ui'
 
-const navigationItems = ref<NavigationMenuItem[]>([
-	{
-		label: "About",
-		to: "/about",
-	},
-]);
+const { t } = useI18n()
+const { user, loggedIn, signOut } = useAuthSession()
+const title = useRuntimeConfig().public.siteName || 'CypherShot'
 
-const userDropdownMenuItems: DropdownMenuItem[][] = [
-	[
-		{
-			label: "Dashboard",
-			icon: "i-lucide-layout-dashboard",
-			to: "/dashboard",
-		},
-	],
-	[
-		{
-			label: "Sign Out",
-			icon: "i-lucide-log-out",
-			async onSelect() {
-				await $as.clear();
-			},
-			color: "error",
-		},
-	],
-];
+const menu = computed<DropdownMenuItem[][]>(() => [
+	[{ label: user.value?.username, type: 'label' }],
+	[{ label: t('nav.account'), icon: 'i-lucide-id-card', to: '/account' }],
+	[{ label: t('nav.signOut'), icon: 'i-lucide-log-out', color: 'error', onSelect: signOut }],
+])
 </script>
 
 <template>
-	<UHeader>
+	<UHeader :toggle="false">
 		<template #left>
-			<NuxtLink to="/" class="flex items-center justify-center gap-1.5 select-none">
-				<Logo class="h-8 w-auto shrink-0"/>
-				<span class="text-xl font-brand text-highlighted">{{$rc.public.siteName}}</span>
+			<NuxtLink to="/" class="flex select-none items-center gap-2 text-highlighted">
+				<Logo class="size-7 text-primary" />
+				<span class="font-brand text-xl uppercase tracking-widest">{{ title }}</span>
 			</NuxtLink>
 		</template>
-		<UNavigationMenu
-			:items="navigationItems"
-			arrow
-			content-orientation="vertical"
-			orientation="horizontal"
-		/>
 		<template #right>
-			<UColorModeButton class="text-muted hover:text-highlighted" aria-label="Toggle Color Mode" />
-			<UtilityAuthState v-slot="{ loggedIn, user }">
-				<UButton v-if="!loggedIn" label="Sign In" to="/signin" />
-				<template v-else>
-					<UDropdownMenu
-						:items="[
-							[
-								{
-									label: 'Dashboard',
-									to: '/dashboard',
-									icon: 'i-lucide-layout-dashboard',
-								},
-							],
-							[
-								{
-									label: 'Sign Out',
-									icon: 'i-lucide-log-out',
-									async onSelect() {
-										await $as.clear();
-									},
-									color: 'error',
-								},
-							],
-						]"
-					>
-						<UButton
-							:avatar="{
-								src: user?.image || undefined,
-								icon: 'i-lucide-user',
-							}"
-							variant="ghost"
-							square
-						/>
+			<ClientOnly>
+				<FeedbackSettings />
+				<UColorModeButton color="neutral" variant="ghost" />
+				<template v-if="loggedIn">
+					<UButton :label="t('nav.play')" to="/play" icon="i-lucide-crosshair" variant="soft" />
+					<UDropdownMenu :items="menu">
+						<UButton :avatar="{ src: user?.avatarUrl ?? undefined, icon: 'i-lucide-user-round' }" :aria-label="t('nav.account')" color="neutral" variant="ghost" square />
 					</UDropdownMenu>
 				</template>
-			</UtilityAuthState>
+				<UButton v-else :label="t('nav.signIn')" to="/signin" variant="soft" />
+			</ClientOnly>
 		</template>
 	</UHeader>
 </template>
-
-<style scoped></style>

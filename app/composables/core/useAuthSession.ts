@@ -1,54 +1,28 @@
-import type { User } from "#shared/types/db";
+import type { Profile } from '../../../shared/profile'
 
-/**
- * App-level auth session composable.
- *
- * Wraps nuxt-auth-utils `useUserSession()` and exposes the same interface
- * that all middleware, plugins, and components expect.
- *
- * Session payload stored in the sealed cookie: { id, role, emailVerified }
- * Full User record is available by fetching from the DB via API routes.
- */
 export function useAuthSession() {
-	const { user: sessionUser, session, fetch, clear, loggedIn, ready } = useUserSession();
-
-	// Cast the nuxt-auth-utils User (augmented in app/types/auth.d.ts) to the full DB User type.
-	// The cookie only stores id/role/emailVerified; other fields will be undefined on the client.
-	const userState = useState<User | null | undefined>('auth.user', () => null)
-	const requestFetch = useRequestFetch()
-	const requestHeaders = import.meta.server ? useRequestHeaders() : undefined;
+	const user = useState<Profile | null>('auth.user', () => null)
+	const request = useRequestFetch()
+	const event = useRequestEvent()
 
 	async function refresh() {
-		await fetch();
-		userState.value = await requestFetch<User | undefined>('/api/v1/users/me', {
-			method: 'get',
-			headers: requestHeaders,
-			retry: false,
-		}).catch(() => null)
-		if (import.meta.dev)
-			console.debug('watch user', unref(userState))
+		if (event) {
+			event.res.headers.set('Cache-Control', 'no-store')
+			if (!event.req.headers.has('cookie')) return user.value = null
+		}
+		const response = await request.raw<Profile>('/api/v1/users/me', { retry: false, ignoreResponseError: true })
+		if (response.status === 401 || response.status === 403) return user.value = null
+		if (!response.ok || !response._data) throw createError({ status: response.status, message: 'Could not load your account.' })
+		// Internal SSR requests do not relay a renewed cookie to the browser.
+		if (event) for (const cookie of response.headers.getSetCookie()) event.res.headers.append('set-cookie', cookie)
+		return user.value = response._data
 	}
 
-	async function signOut(reloadWindow: boolean = true) {
-		await requestFetch("/api/v1/auth/logout", {
-			method: 'post',
-			headers: requestHeaders,
-		});
-		userState.value = null
-		await clear();
-
-		if (reloadWindow)
-			window.location.reload()
+	async function signOut() {
+		await request('/api/v1/auth/logout', { method: 'POST' })
+		user.value = null
+		await navigateTo('/signin', { replace: true })
 	}
 
-	return {
-		session: computed(() => unref(session)),
-		user: computed(() => unref(userState)),
-		loggedIn: computed(() => unref(loggedIn)),
-		ready: computed(() => unref(ready)),
-		// Keep `fetch` and `clear` as aliases for compatibility with any direct callers
-		fetch,
-		clear: signOut,
-		refresh,
-	};
+	return { user, loggedIn: computed(() => !!user.value), refresh, signOut }
 }

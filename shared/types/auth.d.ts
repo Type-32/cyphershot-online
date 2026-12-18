@@ -1,11 +1,9 @@
-import type {UserRole} from "#shared/types/db";
-
-declare module "#auth-utils" {
-	interface User {
-		id: string;
-		role: UserRole;
-		emailVerified: boolean;
+declare module '#auth-utils' {
+	interface SecureSessionData {
+		userId: string
+		sessionId?: string
+		enrollUntil?: number
 	}
 }
 
-export {};
+export {}

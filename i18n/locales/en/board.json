@@ -1,0 +1,24 @@
+{
+  "board": {
+    "fire": "Fire",
+    "fireAt": "Fire at {point}",
+    "plant": "Plant flag",
+    "plantAt": "Plant here: {point}",
+    "aimHint": "Arrow keys move. Enter selects, Enter again fires. Esc cancels.",
+    "plantHint": "Drag the flag onto a point, or pick one with the arrow keys and Enter.",
+    "tray": "Flag tray",
+    "hit": "Hit",
+    "state": {
+      "flag": "{team} flag",
+      "hit": "hit",
+      "miss": "miss",
+      "selected": "selected",
+      "dropped": "flag dropped here"
+    },
+    "axis": {
+      "x": "Horizontal axis",
+      "y": "Vertical axis",
+      "range": "{low} to {high}"
+    }
+  }
+}

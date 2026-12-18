@@ -1,8 +1,4 @@
-import { defineHandler } from "nuxt/server";
-import {useServerUsers} from "#server/utils/core/useServerUsers";
+import { api } from '../../../utils/api'
+import { listUsers } from '../../../utils/core/useServerUsers'
 
-export default defineHandler(async event => {
-	const { getUsersHandler } = useServerUsers()
-
-	return await getUsersHandler(event)
-})
+export default api(listUsers)

@@ -1,14 +1,4 @@
-import { defineHandler, getRouterParams } from 'nuxt/server';
-import { z } from 'zod';
-import {useServerUsers} from "#server/utils/core/useServerUsers";
+import { api } from '../../../../utils/api'
+import { handleUser } from '../../../../utils/core/useServerUsers'
 
-const routeParamsSchema = z.object({
-	userId: z.coerce.string()
-})
-
-export default defineHandler(async event => {
-	const { userId } = routeParamsSchema.parse(getRouterParams(event))
-	const { unbanUserHandler } = useServerUsers()
-
-	return await unbanUserHandler(event, userId)
-})
+export default api(event => handleUser(event, { type: 'unbanUser' }))

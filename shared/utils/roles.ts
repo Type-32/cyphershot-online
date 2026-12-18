@@ -1,9 +1,7 @@
-import type {User, UserRole} from "#shared/types/db";
+import type { Profile } from '../profile'
 
-export const { getRoleLevel, hasMinRole, hasRole, satisfies, isAuthenticated } = createRoleChecker<User, UserRole>({
-	hierarchy: ['user', 'moderator', 'admin'] as const,
-	getRole: (user) => user.role,
-	getBanned: (user) => user.banned || false,
-	getVerified: (user) => !!user.email && !!user.emailVerified,
-	getAuthIndicator: (user) => !!user.id
-})
+const rank = { user: 0, moderator: 1, admin: 2 }
+
+export function satisfies(user: Profile & { banned?: boolean }, { minRole = 'user' }: { minRole?: Profile['role'] } = {}) {
+	return !user.banned && rank[user.role] >= rank[minRole]
+}

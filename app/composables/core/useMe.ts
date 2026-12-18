@@ -1,43 +1,18 @@
-import { useAuthSession } from "~/composables/core/useAuthSession";
-import type {User, UserInsert} from "#shared/types/db";
+import type { z } from 'zod'
+import type { Profile, profilePatch } from '../../../shared/profile'
+import { useAuthSession } from './useAuthSession'
 
 export function useMe() {
-	const $session = useAuthSession();
+	const session = useAuthSession()
+	const request = useRequestFetch()
 
-	const userId = computed(() => unref($session.user)?.id);
-
-	/** Fetches the full profile for the current user, including role-based relations. */
-	async function getMe() {
-		const id = unref(userId);
-		if (!id) return undefined;
-
-		return $fetch<User>(`/api/v1/users/${id}`, {
-			method: "get",
-			headers: useRequestHeaders(),
-		});
+	async function updateMe(values: z.input<typeof profilePatch>) {
+		const user = session.user.value
+		if (!user) throw new Error('Not authenticated')
+		const updated = await request<Profile>(`/api/v1/users/${encodeURIComponent(user.id)}`, { method: 'PATCH', body: values })
+		session.user.value = updated
+		return updated
 	}
 
-	/** Patches the current user's editable profile fields. */
-	async function updateMe(values: Partial<UserInsert>): Promise<User> {
-		const id = unref(userId);
-		if (!id) throw new Error("Not authenticated");
-
-		return $fetch<User>(`/api/v1/users/${id}`, {
-			method: "patch",
-			headers: useRequestHeaders(),
-			body: values,
-		});
-	}
-
-	return {
-		// Session state pass-throughs
-		user: $session.user,
-		loggedIn: $session.loggedIn,
-		pending: $session.ready,
-		signOut: $session.clear,
-		refresh: $session.refresh,
-		// Profile API
-		getMe,
-		updateMe,
-	};
+	return { ...session, updateMe }
 }
