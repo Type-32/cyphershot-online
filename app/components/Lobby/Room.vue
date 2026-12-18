@@ -11,7 +11,7 @@ const { t } = useI18n()
 const toast = useToast()
 const feedback = useFeedback()
 const calm = useCalm()
-const { applyRoom } = useRoomContext()
+const { applyRoom, predict } = useRoomContext()
 const { user } = useAuthSession()
 
 const me = computed(() => props.room.members.find(m => m.userId === user.value?.id) ?? null)
@@ -40,8 +40,12 @@ function fail(code: ErrorCode) {
 }
 
 const command = (name: string) => () => `rooms/${props.room.id}/${name}`
-const seatCmd = useCommand<RoomView>(command('seat'))
-const readyCmd = useCommand<RoomView>(command('ready'))
+// Seat and readiness show at once; a refusal undoes them.
+const mine = (change: Partial<RoomView['members'][number]>) => predict(view => ({
+	...view, members: view.members.map(m => m.userId === user.value?.id ? { ...m, ...change } : m),
+}))
+const seatCmd = useCommand<RoomView>(command('seat'), body => 'seat' in body && typeof body.seat === 'number' ? mine({ seat: body.seat, ready: false }) : undefined)
+const readyCmd = useCommand<RoomView>(command('ready'), body => 'ready' in body ? mine({ ready: !!body.ready }) : undefined)
 const startCmd = useCommand<RoomView>(() => command(props.room.gameId ? 'rematch' : 'start')())
 const leaveCmd = useCommand<null>(command('leave'))
 

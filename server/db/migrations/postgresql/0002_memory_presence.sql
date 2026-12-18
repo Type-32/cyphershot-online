@@ -1,0 +1,1 @@
+ALTER TABLE "active_session" DROP COLUMN "seenAt";

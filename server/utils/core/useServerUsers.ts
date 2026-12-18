@@ -1,4 +1,5 @@
-import { db, schema } from '@nuxthub/db'
+import { schema } from '@nuxthub/db'
+import { db } from '../../db/client'
 import { and, eq, exists, inArray, or } from 'drizzle-orm'
 import { getRouterParam, type RequestEvent } from 'nuxt/server'
 import { z } from 'zod'
@@ -7,10 +8,9 @@ import { GameError } from '../../../shared/errors'
 import type { profilePatch } from '../../../shared/profile'
 import type { Tx } from '../api'
 import { revoke } from '../live'
-import { authorizeSession, identity, renewSession } from './useServerAuth'
+import { authorizeSession, identity, profileFields as fields, readSession, renewSession } from './useServerAuth'
 
 const { user, activeSession, room, roomMember, gamePlayer, receipt } = schema
-const fields = { id: user.id, username: user.username, role: user.role, avatarUrl: user.avatarUrl }
 const userId = z.string().min(1).max(255)
 
 async function profile(tx: Tx, id: string) {
@@ -20,12 +20,9 @@ async function profile(tx: Tx, id: string) {
 }
 
 export async function currentProfile(event: RequestEvent, renew = false) {
-	const auth = await identity(event)
-	return db.transaction(async tx => {
-		const session = await authorizeSession(tx, auth)
-		if (renew) await renewSession(event, tx, session)
-		return profile(tx, auth.userId)
-	})
+	const { session, profile } = await readSession(await identity(event))
+	if (renew) await renewSession(event, db, session)
+	return profile
 }
 
 export async function listUsers(event: RequestEvent) {

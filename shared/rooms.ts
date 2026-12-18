@@ -23,6 +23,8 @@ export type Player = { userId: string, username: string, seat: number }
 export type RoomView = {
 	id: string, code: string, hostId: string | null, mode: Mode, revision: number, serverTime: number,
 	status: 'playing' | 'lobby', gameId: string | null, members: (Player & { ready: boolean, online: boolean })[],
+	/** My view of `gameId` (running or latest), or null when I was not in it. */
+	match: MatchView | null,
 }
 export type BoardView = Omit<PlayerGameView, 'actions'> & { actions: MatchCommand['type'][] }
 export type MatchView = {
