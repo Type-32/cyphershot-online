@@ -421,22 +421,9 @@ defineExpose({
 			</div>
 		</div>
 
-		<div v-if="interactive === 'aim'" class="mt-3 flex flex-col gap-2">
-			<UButton
-				size="xl"
-				block
-				icon="i-lucide-crosshair"
-				:label="pick ? t('board.fireAt', { point: coordinateLabel(pick) }) : t('board.fire')"
-				:disabled="!pick || disabled"
-				:loading="pending"
-				@click="fire"
-			/>
-			<p class="text-xs text-muted">
-				{{ t('board.aimHint') }}
-			</p>
-		</div>
-		<div v-else-if="interactive === 'plant'" class="mt-3 flex items-center gap-4">
-			<div class="dossier flex size-20 shrink-0 items-center justify-center rounded-sm" :aria-label="t('board.tray')" role="img">
+		<!-- One pick marks a point and can still be moved; picking the marked point again confirms it. -->
+		<div v-if="interactive" class="mt-3 flex items-center gap-4">
+			<div v-if="interactive === 'plant'" class="dossier flex size-20 shrink-0 items-center justify-center rounded-sm" :aria-label="t('board.tray')" role="img">
 				<motion.div
 					v-if="!pick"
 					class="w-10 cursor-grab touch-none active:cursor-grabbing"
@@ -452,20 +439,10 @@ defineExpose({
 					<GameFlag :team="flagTeam" />
 				</motion.div>
 			</div>
-			<div class="flex flex-1 flex-col gap-2">
-				<UButton
-					size="xl"
-					block
-					icon="i-lucide-flag"
-					:label="pick ? t('board.plantAt', { point: coordinateLabel(pick) }) : t('board.plant')"
-					:disabled="!pick || disabled"
-					:loading="pending"
-					@click="plant"
-				/>
-				<p class="text-xs text-muted">
-					{{ t('board.plantHint') }}
-				</p>
-			</div>
+			<p class="flex min-h-10 flex-1 items-center gap-2 font-mono text-xs uppercase tracking-widest" :class="pick ? 'text-primary' : 'text-muted'" role="status">
+				<UIcon v-if="pick" :name="pending ? 'i-lucide-loader-circle' : interactive === 'aim' ? 'i-lucide-crosshair' : 'i-lucide-flag'" class="size-4 shrink-0" :class="pending ? 'animate-spin' : 'animate-breathe'" />
+				{{ pick ? t(`board.${interactive}.${pending ? 'sending' : 'confirm'}`, { point: coordinateLabel(pick) }) : t(`board.${interactive}.hint`) }}
+			</p>
 		</div>
 	</div>
 </template>

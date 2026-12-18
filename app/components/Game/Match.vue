@@ -93,7 +93,17 @@ const tab = ref<Spec['key']>('aim')
 watch(() => actions.value.includes('flag') ? 'own' : actions.value.includes('guess') ? 'aim' : null, (key) => {
 	if (key) tab.value = key
 }, { immediate: true })
-const visible = computed(() => wide.value || specs.value.length < 2 ? specs.value : specs.value.filter(s => s.key === tab.value))
+// Co-op shows one board at a time: my target until my clue (or a new flag) is sent, then the board I
+// guess on. A reveal shows the board it plays on.
+const coopKey = computed<Spec['key']>(() => {
+	const b = current.value
+	if (b?.type === 'shotResolved' || b?.type === 'flagReplaced') return b.lane === role.value.guess ? 'aim' : 'own'
+	return actions.value.includes('clue') || actions.value.includes('flag') ? 'own' : 'aim'
+})
+const visible = computed(() => {
+	if (mode.value === 'coop') return specs.value.filter(s => s.key === coopKey.value)
+	return wide.value || specs.value.length < 2 ? specs.value : specs.value.filter(s => s.key === tab.value)
+})
 
 const handles: Partial<Record<Spec['key'], { reject(): void }>> = {}
 function bind(key: Spec['key'], el: unknown) {
@@ -301,16 +311,20 @@ onKeyStroke([' ', 'Escape'], (e) => {
 						>
 							<AnimatePresence mode="wait">
 								<GameClueSlip
-									v-if="incoming"
+									v-if="incoming && (mode !== 'coop' || coopKey === 'aim')"
 									:key="`${incoming.id}-${incoming.clue || incoming.phase === 'locked' ? 'in' : 'wait'}`"
 									:caption="mode === 'coop' ? t('game.clue.partner') : t('game.clue.from', { name: informant })"
 									:clue="incoming.clue"
 									:sealed="incoming.phase === 'locked' && !incoming.clue"
 									:waiting="t('game.clue.awaiting')"
 								/>
+								<p v-else-if="incoming?.phase === 'locked'" key="arrived" class="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-primary" role="status">
+									<UIcon name="i-lucide-mail" />
+									{{ t('game.clue.arrived') }}
+								</p>
 							</AnimatePresence>
 
-							<div v-if="visible.length < specs.length" role="tablist" class="flex border-b border-default">
+							<div v-if="mode !== 'coop' && visible.length < specs.length" role="tablist" class="flex border-b border-default">
 								<button
 									v-for="spec in specs"
 									:key="spec.key"
@@ -332,7 +346,8 @@ onKeyStroke([' ', 'Escape'], (e) => {
 								:class="[{ grayscale: pause }, visible.length > 1 ? 'xl:grid-cols-2' : 'mx-auto w-full max-w-xl']"
 								@click="current && skip()"
 							>
-								<div v-for="spec in visible" :key="spec.key" class="min-w-0 space-y-2" :class="{ 'animate-breathe': warn && spec.interactive }">
+								<!-- Hidden boards stay mounted: they keep their selection and the marks a reveal just drew. -->
+								<div v-for="spec in specs" v-show="visible.includes(spec)" :key="spec.key" class="min-w-0 space-y-2" :class="{ 'animate-breathe': warn && spec.interactive }">
 									<GameBoard
 										:ref="(el: unknown) => bind(spec.key, el)"
 										:axes="board.axes"
@@ -345,7 +360,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 										:pending="spec.interactive === 'aim' ? aiming || guess.held.value : spec.interactive === 'plant' && (plant.pending.value || plant.held.value)"
 										:beat="laneBeat(spec.lane)"
 										:title="spec.title"
-										:caption="visible.length === specs.length"
+										:caption="mode === 'coop' || visible.length === specs.length"
 										@fire="(point: Point) => fire(guess.run({ round: round(), point }), point)"
 										@plant="(point: Point) => place(plant.run({ round: round(), point }))"
 									/>

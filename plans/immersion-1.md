@@ -20,7 +20,7 @@ The game plays as a 1940s signals operation. Informants are Allied spies behind 
 
 Each slice is playable on its own.
 
-### Slice 1. One grid at a time, confirm by picking twice, clipboard record
+### Slice 1. One grid at a time, confirm by picking twice, clipboard record (built)
 
 - Co-op shows a single board: the player's own target until their clue (or a new flag) is sent, then the board they guess on. A reveal switches to the board it plays on. The partner's clue is announced but stays unread until the player's own clue is sent.
 - The Fire and Plant buttons are gone. The first pick marks a point and can be moved; the second pick of the same point confirms.

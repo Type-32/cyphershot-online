@@ -41,6 +41,13 @@ function target(random: Random): Point {
 	return { x: random(6), y: random(6) }
 }
 
+/** A new flag after a hit: any point but the one just found, so the move is always visible. */
+function relocate(random: Random, old: Point): Point {
+	const i = random(35)
+	const cell = i < old.y * 6 + old.x ? i : i + 1
+	return { x: cell % 6, y: Math.floor(cell / 6) }
+}
+
 export function createRules(mode: Mode, random: Random): Rules {
 	return {
 		mode, phase: 'setup', axes: drawAxes(random), drawId: 1, accepted: [], round: 0,
@@ -127,7 +134,7 @@ function finishRound(state: Rules, random: Random) {
 			attempt.target = null
 			state.phase = 'replacement'
 		} else {
-			attempt.target = target(random)
+			attempt.target = relocate(random, attempt.target!)
 			attempt.marks = []
 		}
 	}

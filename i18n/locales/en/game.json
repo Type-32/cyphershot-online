@@ -32,7 +32,7 @@
       "intel": "Intel",
       "clue": "Your target",
       "guess": "Guess",
-      "plantHint": "Your flag was hit. Plant a new one: drag it, click a point, or use the arrow keys and Enter.",
+      "plantHint": "Your flag was hit. Plant a new one.",
       "locked": "Shot locked at {coordinate}. Waiting for your partner."
     },
     "clue": {
@@ -50,6 +50,7 @@
       "idle": "Waiting for the next round",
       "from": "Clue from {name}",
       "partner": "Your partner's clue",
+      "arrived": "Your partner's clue is in. Send yours to open it.",
       "awaiting": "Awaiting clue…"
     },
     "record": {

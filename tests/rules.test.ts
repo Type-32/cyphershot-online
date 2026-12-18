@@ -193,7 +193,8 @@ for (const outcome of ['red', 'blue', 'draw'] as const) {
 }
 
 test('Co-op barriers hide the first clue, then the first shot and its result through reconnect', () => {
-	const { state, clue, guess, flag } = table('coop', false, [1, 0, 5, 0, 1, 4, 2, 5])
+	// After the hit on E2 (cell 25) the new flag is drawn from the other 35 cells: draw 31 is cell 32, F3.
+	const { state, clue, guess, flag } = table('coop', false, [1, 0, 5, 0, 1, 4, 31])
 	clue(1, 'Cloud')
 	expect(actions(state, 1)).toEqual([])
 	expect(JSON.stringify(project(state, 0))).not.toContain('Cloud')
@@ -223,7 +224,7 @@ test('Co-op barriers hide the first clue, then the first shot and its result thr
 test('Co-op ends at each possible shared score after three rounds with no terminal redraw', () => {
 	for (let points = 0; points <= 6; points++) {
 		const draws = [1, 0, 5, 0, 1, 4]
-		for (let i = 0; i < Math.min(points, 4); i++) draws.push(0, 0)
+		for (let i = 0; i < Math.min(points, 4); i++) draws.push(0)
 		const { state, clue, guess } = table('coop', false, draws)
 		for (let round = 0; round < 3; round++) {
 			clue(0)
@@ -235,5 +236,10 @@ test('Co-op ends at each possible shared score after three rounds with no termin
 		}
 		expect(project(state, 0)).toMatchObject({ outcome: 'coop', phase: 'finished', score: { coop: points }, round: 3, actions: [] })
 		expect(state.history).toHaveLength(6)
+		// A found flag always moves.
+		for (const [i, shot] of state.history.entries()) {
+			const next = state.history.slice(i + 1).find(later => later.lane === shot.lane)
+			if (shot.hit && next?.hit) expect(next.guess).not.toEqual(shot.guess)
+		}
 	}
 })
