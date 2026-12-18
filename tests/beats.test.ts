@@ -15,7 +15,7 @@ function view(board: Partial<BoardView> = {}, extra: Partial<Playing> = {}): Pla
 		id: 'g1', roomId: 'r1', revision: 1, serverTime: 0, players: [], seat: 1,
 		status: 'playing', warnAt: null, inactiveAt: null, pause: null,
 		board: {
-			mode: 'classic', phase: 'play', axes: { x: ['Cold', 'Hot'], y: ['Soft', 'Hard'] }, drawId: 1, accepted: [0, 1, 2, 3],
+			mode: 'classic', phase: 'play', axes: { x: ['Cold', 'Hot'], y: ['Soft', 'Hard'] }, drawId: 1, accepted: [0, 1, 2, 3], replacing: [],
 			round: 1, score: { red: 0, blue: 0 }, outcome: null, actions: [],
 			attempts: [attempt(0, { phase: 'aiming', clue: 'Ice' }), attempt(1, { target: { x: 2, y: 2 } })], history: [],
 			...board,

@@ -22,7 +22,7 @@ function initial(): Playing {
 		players: [0, 1, 2, 3].map(seat => ({ userId: `u${seat}`, username: `Agent ${seat}`, seat })),
 		status: 'playing', warnAt: null, inactiveAt: null, pause: null,
 		board: {
-			mode: 'classic', phase: 'play', axes: { x: ['Cold', 'Hot'], y: ['Soft', 'Hard'] }, drawId: 1, accepted: [0, 1, 2, 3],
+			mode: 'classic', phase: 'play', axes: { x: ['Cold', 'Hot'], y: ['Soft', 'Hard'] }, drawId: 1, accepted: [0, 1, 2, 3], replacing: [],
 			round: 1, score: { red: 0, blue: 0 }, outcome: null, actions: ['guess'],
 			attempts: [
 				{ id: 1, lane: 0, phase: 'aiming', clue: clues[0]!, target: null, marks: [] },

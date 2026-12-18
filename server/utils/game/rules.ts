@@ -210,6 +210,7 @@ export function project(state: Rules, seat: number): PlayerGameView {
 	return {
 		mode, phase, axes, drawId, accepted, round, outcome, attempts, history,
 		score: mode === 'coop' ? { coop: scores[0] + scores[1] } : { red: scores[0], blue: scores[1] },
-		actions: actions(state, seat)
+		actions: actions(state, seat),
+		replacing: phase === 'replacement' ? lanes.filter(lane => !state.lanes[lane].target) : []
 	}
 }

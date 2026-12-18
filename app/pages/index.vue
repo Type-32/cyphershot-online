@@ -36,6 +36,8 @@ async function signup(event: FormSubmitEvent<z.output<typeof signupSchema>>) {
 			promiseTimeout(beat.minFlight),
 		])
 		accountString.value = response.accountString
+		// Signup also signs in: update the header without leaving the reveal.
+		void refresh().catch(() => {})
 	} catch (error) {
 		shaking.value = true
 		feedback('alert')

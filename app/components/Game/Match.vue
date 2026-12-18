@@ -154,10 +154,7 @@ const owes = computed(() => {
 	const b = v.board
 	const seats = Array.from({ length: seatCount(b.mode) }, (_, s) => s)
 	if (b.phase === 'setup') return seats.filter(s => !b.accepted.includes(s))
-	if (b.phase === 'replacement') {
-		const hit = b.history.filter(s => s.round === b.round && s.hit).map(s => s.lane)
-		return seats.filter(s => seatRole(b.mode, s).guess !== null && hit.includes(seatRole(b.mode, s).visible))
-	}
+	if (b.phase === 'replacement') return seats.filter(s => seatRole(b.mode, s).guess !== null && b.replacing.includes(seatRole(b.mode, s).visible))
 	return seats.filter((s) => {
 		const r = seatRole(b.mode, s)
 		// Co-op keeps a fired lane 'aiming' until both fire; my own actions say whether I still owe.
@@ -336,6 +333,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 										:pending="spec.interactive === 'aim' ? aiming : spec.interactive === 'plant' && plant.pending.value"
 										:beat="laneBeat(spec.lane)"
 										:title="spec.title"
+										:caption="visible.length === specs.length"
 										@fire="(point: Point) => fire(guess.run({ round: round(), point }), point)"
 										@plant="(point: Point) => place(plant.run({ round: round(), point }))"
 									/>

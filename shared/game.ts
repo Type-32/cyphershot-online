@@ -73,6 +73,8 @@ export interface PlayerGameView {
 	score: { red: number, blue: number } | { coop: number }
 	outcome: 'red' | 'blue' | 'draw' | 'coop' | null
 	actions: GameCommand['type'][]
+	/** Lanes whose flag was hit and still awaits its owner's replacement. Public: everyone saw the hit. */
+	replacing: Lane[]
 	attempts: {
 		id: number
 		lane: Lane

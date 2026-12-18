@@ -12,16 +12,17 @@ useHead({ title: () => t('rooms.room.title', { code: code.value }) })
 
 const { room, game, error, elsewhere, reachable, enter } = useRoom(code)
 
-/** Id of the finished match whose results this player already left. */
-const dismissed = ref<string | null>(null)
-const showMatch = computed(() => !!game.value && (room.value?.status === 'playing' || game.value.id !== dismissed.value))
+/** Ended matches whose results this tab already left; kept across reloads (ids only, nothing private). */
+const dismissed = useSessionStorage<string[]>('cyphershot:dismissed', [])
+const showMatch = computed(() => !!game.value && (room.value?.status === 'playing' || !dismissed.value.includes(game.value.id)))
 // Membership errors end the page; other refresh errors are transient while a room is shown.
 // A player who quit is removed from the room but still sees the aborted match first.
-const removedAfterQuit = computed(() => error.value === 'NOT_ROOM_MEMBER' && game.value?.status === 'abandoned' && dismissed.value !== game.value.id)
+const removedAfterQuit = computed(() => error.value === 'NOT_ROOM_MEMBER' && game.value?.status === 'abandoned' && !dismissed.value.includes(game.value.id))
 const fatal = computed(() => error.value && !removedAfterQuit.value && (!room.value || error.value === 'NOT_ROOM_MEMBER' || error.value === 'ROOM_NOT_FOUND') ? error.value : null)
 
 function dismiss() {
-	dismissed.value = game.value?.id ?? null
+	// Only the latest match per room can be shown, so a short list is enough.
+	if (game.value) dismissed.value = [...dismissed.value.slice(-19), game.value.id]
 	if (error.value === 'NOT_ROOM_MEMBER') void navigateTo('/play')
 }
 

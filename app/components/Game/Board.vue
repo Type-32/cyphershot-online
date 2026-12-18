@@ -20,7 +20,9 @@ const props = withDefaults(defineProps<{
 	/** The director's current beat when it concerns this board's lane. */
 	beat?: Beat | null
 	title: string
-}>(), { target: null, interactive: null, disabled: false, pending: false, beat: null })
+	/** Show the title above the board; off when a tab already names it. */
+	caption?: boolean
+}>(), { target: null, interactive: null, disabled: false, pending: false, beat: null, caption: true })
 
 const emit = defineEmits<{ fire: [point: Point], plant: [point: Point] }>()
 
@@ -252,7 +254,7 @@ defineExpose({
 
 <template>
 	<div ref="scope" class="w-full max-w-[560px]">
-		<p class="mb-2 font-brand text-sm tracking-widest text-muted uppercase">
+		<p v-if="caption" class="mb-2 font-brand text-sm tracking-widest text-muted uppercase">
 			{{ title }}
 		</p>
 		<div class="relative aspect-square w-full touch-manipulation select-none" @pointermove="onPointerMove" @pointerleave="hovering = false">
