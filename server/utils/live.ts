@@ -4,22 +4,6 @@ import type { Notice } from './game/store'
 export type Controller = { userId: string, sessionId: string, controllerId: string }
 const connections = new Map<string, { peer: Peer, controller: Controller }>()
 
-// Presence lives in memory: one instance owns sockets and presence. A restart starts everyone offline.
-const presenceLimit = 15_000
-const seen = new Map<string, number>()
-
-export function touch(userId: string) {
-	seen.set(userId, Date.now())
-}
-
-export function isOnline(userId: string, now: number) {
-	return (seen.get(userId) ?? 0) > now - presenceLimit
-}
-
-export function forget(userId: string) {
-	seen.delete(userId)
-}
-
 export function attach(peer: Peer, controller: Controller) {
 	const old = connections.get(controller.userId)
 	connections.set(controller.userId, { peer, controller })
@@ -39,7 +23,6 @@ export function revoke(userId: string, sessionId: string, controllerId?: string)
 	const old = connections.get(userId)
 	if (!old || old.controller.sessionId !== sessionId || (controllerId && old.controller.controllerId !== controllerId)) return
 	connections.delete(userId)
-	if (!controllerId) forget(userId)
 	old.peer.close(4001, controllerId ? 'CONTROLLER_REVOKED' : 'SESSION_REVOKED')
 }
 

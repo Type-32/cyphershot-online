@@ -1,0 +1,1 @@
+ALTER TABLE "active_session" ADD COLUMN "seenAt" timestamp with time zone;

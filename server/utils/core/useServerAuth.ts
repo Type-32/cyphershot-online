@@ -54,10 +54,16 @@ export async function readSession(auth: Identity) {
 	return { session: requireActiveSession(row?.session, auth.sessionId, Date.now()), profile: row!.profile }
 }
 
+/** Records that this controller was just heard from. Presence lives in the database because several server instances may answer for one room. */
+export function touch(controller: Identity & { controllerId: string }) {
+	return db.update(activeSession).set({ seenAt: new Date() })
+		.where(and(eq(activeSession.id, controller.sessionId), eq(activeSession.controllerId, controller.controllerId)))
+}
+
 /** Makes `controllerId` this account's only controller in one statement; returns the one it replaced. */
 export async function claimControl(auth: Identity, controllerId: string) {
 	const previous = alias(activeSession, 'previous')
-	const [row] = await db.update(activeSession).set({ controllerId })
+	const [row] = await db.update(activeSession).set({ controllerId, seenAt: new Date() })
 		.from(previous).innerJoin(user, eq(user.id, previous.userId))
 		.where(and(
 			eq(activeSession.userId, auth.userId), eq(activeSession.id, auth.sessionId), eq(previous.userId, activeSession.userId),
@@ -96,7 +102,7 @@ async function startSession(event: RequestEvent, resolveAccount: (tx: Tx) => Pro
 		const userId = await resolveAccount(tx)
 		const [previous] = await tx.select({ id: activeSession.id }).from(activeSession)
 			.where(eq(activeSession.userId, userId)).for('update')
-		const session = { id: sessionId, expiresAt: nextExpiry(), controllerId: null }
+		const session = { id: sessionId, expiresAt: nextExpiry(), controllerId: null, seenAt: null }
 		await tx.insert(activeSession).values({ userId, ...session })
 			.onConflictDoUpdate({ target: activeSession.userId, set: session })
 		return { userId, previous }

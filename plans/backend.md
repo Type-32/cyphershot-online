@@ -19,7 +19,7 @@ Use the existing Nuxt 4 application, Nitro routes, Zod, `nuxt-auth-utils`, NuxtH
 | `server/routes/ws.ts` | Authenticated presence and revision notifications, not game commands or private state. |
 | `server/db/` | Schema, constraints and migrations. PostgreSQL is authoritative across refreshes and restarts. |
 
-Do not introduce bots, matchmaking, spectators, rankings or a separate game service. If deployment later uses multiple instances, share presence, revocation and update delivery across them before routing a room to multiple instances.
+Do not introduce bots, matchmaking, spectators, rankings or a separate game service. Presence and revocation are shared through PostgreSQL, so several instances (for example serverless functions) can answer for one room. Update delivery over the WebSocket is per instance: where no instance holds the sockets, clients fall back to polling.
 
 ## 2. Account strings and device handoff
 
@@ -128,7 +128,7 @@ All paths below are relative to `/api/v1`. Use HTTP for commands and personalize
 
 - Set `NUXT_APP_SECRET` and `NUXT_CREDENTIAL_SECRET` to different random secrets of at least 32 characters. Keep them stable; losing the credential secret makes stored account strings unusable. Set `NUXT_PUBLIC_SITE_URL` to the browser origin behind a reverse proxy. Run `bunx nuxt db migrate` before starting the server.
 - Send same-origin JSON mutations. Signup takes `{ username }`, login takes `{ accountString }`, rotation and quit require `{ confirm: true }`. Signup and rotation return `{ accountString }`. Existing Logto accounts can enroll once via `/api/v1/auth/logto` while the old provider is configured.
-- After sign-in or explicit control transfer, `POST /start`: it returns `controllerId` and the current room (with its match) in one round trip. Use `controllerId` as `X-Controller-ID` for room/game HTTP requests and as the WebSocket subprotocol for `/ws`. Send `ping` every five seconds or poll the authorized view every five seconds. Presence expires after 15 seconds without contact. On revocation stop reconnecting until the user explicitly reclaims control.
+- After sign-in or explicit control transfer, `POST /start`: it returns `controllerId` and the current room (with its match) in one round trip. Use `controllerId` as `X-Controller-ID` for room/game HTTP requests and as the WebSocket subprotocol for `/ws`. Poll the authorized view every two seconds during a match and every five in the lobby; polls and commands are the heartbeat. Presence expires after 15 seconds without one. The socket only announces changes; its `ping` keeps the connection checked and is not a heartbeat. On revocation stop reconnecting until the user explicitly reclaims control.
 - All lobby and game commands include a UUID `actionId`; the final path segment selects the action. Use `mode: "classic" | "coop"` to create, `code` to join, `seat` (zero-based or `"random"`) to move, `ready` (boolean) for readiness, `drawId` for accept/redraw, `round` plus `clue` or `point: { x, y }` for play. Vote and return require `pauseId` from `pause.id`; vote also takes `vote: boolean`.
 - Room reads include `gameId` for the current or latest match. Game reads return the private `board`, roster, server time, revision and pause information, or only terminal metadata and roster for abandonment. An accepted retry returns the latest authorized view. Fetch fresh views on `room.updated`, `game.updated` and `presence`.
 
@@ -144,7 +144,7 @@ All paths below are relative to `/api/v1`. Use HTTP for commands and personalize
 
 Use an authenticated WebSocket for `room.updated`, `game.updated`, presence changes, pause/resume, vote changes, abandonment and session revocation. Send identifiers and revisions, not private board data. On notification, reconnect or a revision gap, fetch the current authorized view. Ignore older responses.
 
-Track controller identity and heartbeat freshness. If the socket fails, authenticated short polling from the active controller maintains presence and fetches updates until reconnection. Size rate limits for normal polling traffic. Neither heartbeats nor polling count as player actions for AFK detection.
+Track controller identity and heartbeat freshness. Authenticated short polling from the active controller maintains presence and fetches updates at all times, because a socket only hears about commands that its own server instance ran; socket notices make updates arrive sooner. Size rate limits for normal polling traffic. Neither heartbeats nor polling count as player actions for AFK detection.
 
 ## 6. Quits, disconnects and recovery
 

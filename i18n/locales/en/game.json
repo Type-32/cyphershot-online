@@ -57,7 +57,13 @@
       "open": "Record ({count})",
       "empty": "No shots yet.",
       "round": "R{round}",
-      "hidden": "— hidden —"
+      "hidden": "— hidden —",
+      "mine": "Your guesses",
+      "theirs": "{name}'s guesses",
+      "team": "{team} · {name}",
+      "yourTeam": "your team",
+      "cluesBy": "clues by {name}",
+      "yourClues": "your clues"
     },
     "result": {
       "hit": "Hit",
@@ -82,7 +88,8 @@
       "stillThere": "Still there?",
       "stillThereHint": "The match is paused until you come back.",
       "back": "I'm back",
-      "backOnline": "Back online"
+      "backOnline": "Back online",
+      "held": "Match paused. This is sent as soon as it resumes."
     },
     "inactive": {
       "warning": "Your move · {time} left"

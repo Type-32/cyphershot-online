@@ -36,7 +36,8 @@ function guess(body: object) {
 		return { ...view, match: { ...match, pause: pause && { ...pause, votes } } }
 	})
 }
-const { run, retry, pending, code, canRetry } = useCommand<MatchView>(() => `games/${game.value?.id}/${props.command}`, guess)
+const { run, retry, pending, code, canRetry, held } = useCommand<MatchView>(() => `games/${game.value?.id}/${props.command}`, guess)
+resendOnResume(game, { held }, () => settle(retry()))
 const shaking = ref(false)
 const button = useTemplateRef('button')
 
@@ -48,6 +49,8 @@ async function settle(request: Promise<MatchView | undefined>) {
 		return
 	}
 	if (!code.value) return
+	// Refused only because the match is paused: sent again when play resumes.
+	if (held.value) return void refresh()
 	shaking.value = true
 	// The match moved on: fetch the latest state so the control re-deals.
 	if (code.value === 'STALE_ACTION' || code.value === 'ALREADY_SUBMITTED') void refresh()
@@ -70,13 +73,14 @@ defineExpose({ focus: () => (button.value?.$el as HTMLElement | undefined)?.focu
 			:color="color"
 			:variant="variant"
 			:block="block"
-			:loading="pending"
+			:loading="pending || held"
 			:disabled="disabled"
 			:class="{ 'animate-nudge': shaking, 'animate-breathe': pulse && !pending }"
 			@animationend="shaking = false"
 			@click="press"
 		/>
-		<p v-if="code" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
+		<p v-if="held" role="status" class="text-xs text-warning">{{ t('game.pause.held') }}</p>
+		<p v-else-if="code" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
 			{{ t(`errors.${code}`) }}
 			<UButton v-if="canRetry" size="xs" variant="link" color="error" :label="t('common.retry')" :loading="pending" @click="settle(retry())" />
 		</p>

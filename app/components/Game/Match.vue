@@ -110,6 +110,8 @@ const aiming = ref(false)
 
 function settle(cmd: Command, view: MatchView | undefined, reverse?: () => void) {
 	if (view) return applyGame(view)
+	// Refused only because the match is paused: the input stays and is sent again when play resumes.
+	if (cmd.held.value) return void refresh()
 	reverse?.()
 	// The match moved on: show the latest state.
 	if (cmd.code.value === 'STALE_ACTION' || cmd.code.value === 'ALREADY_SUBMITTED') void refresh()
@@ -123,7 +125,9 @@ const lockedShot = computed(() => {
 	return f && !resolved && board.value?.round === f.round ? coordinateLabel(f.point) : null
 })
 
-async function fire(request: Promise<MatchView | undefined>, point?: Point) {
+let aimedAt: Point | undefined
+async function fire(request: Promise<MatchView | undefined>, point = aimedAt) {
+	aimedAt = point
 	aiming.value = true
 	const [view] = await Promise.all([request, promiseTimeout(beat.minFlight)])
 	aiming.value = false
@@ -146,6 +150,10 @@ async function sendClue(request: Promise<MatchView | undefined>) {
 	setTimeout(() => slipAt.value = null, beat.moment)
 }
 const round = () => live.value?.board.round ?? 0
+resendOnResume(game, guess, () => fire(guess.retry()))
+resendOnResume(game, plant, () => place(plant.retry()))
+resendOnResume(game, clue, () => sendClue(clue.retry()))
+const held = computed(() => guess.held.value || plant.held.value || clue.held.value)
 
 // Who owes an action now: the HUD shows a thinking loop on their chip.
 const owes = computed(() => {
@@ -270,6 +278,10 @@ onKeyStroke([' ', 'Escape'], (e) => {
 					<AnimatePresence>
 						<GamePauseOverlay v-if="pause && shown.status === 'playing'" :pause="pause" :seat="seat" :mode="mode" :players="shown.players" :server-now="serverNow" />
 					</AnimatePresence>
+					<p v-if="held" class="flex items-center gap-2 font-mono text-sm text-warning" role="status">
+						<UIcon name="i-lucide-pause" />
+						{{ t('game.pause.held') }}
+					</p>
 					<p v-if="warn" class="flex items-center gap-2 font-mono text-sm text-warning" role="timer">
 						<UIcon name="i-lucide-timer" class="animate-breathe" />
 						{{ t('game.inactive.warning', { time: warnLeft }) }}
@@ -330,7 +342,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 										:perspective="spec.perspective"
 										:interactive="spec.interactive"
 										:disabled="paused || !!laneBeat(spec.lane)"
-										:pending="spec.interactive === 'aim' ? aiming : spec.interactive === 'plant' && plant.pending.value"
+										:pending="spec.interactive === 'aim' ? aiming || guess.held.value : spec.interactive === 'plant' && (plant.pending.value || plant.held.value)"
 										:beat="laneBeat(spec.lane)"
 										:title="spec.title"
 										:caption="visible.length === specs.length"
@@ -341,11 +353,11 @@ onKeyStroke([' ', 'Escape'], (e) => {
 										<UIcon name="i-lucide-lock" />
 										{{ t('game.boards.locked', { coordinate: lockedShot }) }}
 									</p>
-									<p v-if="spec.key === 'aim' && guess.code.value" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
+									<p v-if="spec.key === 'aim' && guess.code.value && !guess.held.value" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
 										{{ t(`errors.${guess.code.value}`) }}
 										<UButton v-if="guess.canRetry.value" size="xs" variant="link" color="error" :label="t('common.retry')" :loading="aiming" @click="fire(guess.retry())" />
 									</p>
-									<p v-if="spec.key === 'own' && plant.code.value" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
+									<p v-if="spec.key === 'own' && plant.code.value && !plant.held.value" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
 										{{ t(`errors.${plant.code.value}`) }}
 										<UButton v-if="plant.canRetry.value" size="xs" variant="link" color="error" :label="t('common.retry')" :loading="plant.pending.value" @click="place(plant.retry())" />
 									</p>
@@ -360,11 +372,11 @@ onKeyStroke([' ', 'Escape'], (e) => {
 					<GameClueComposer
 						v-if="role.clue !== null && (board.phase === 'play' || board.phase === 'replacement') && shown.status === 'playing'"
 						:axes="board.axes"
-						:open="actions.includes('clue') || (paused && myClue?.phase === 'clue')"
+						:open="actions.includes('clue')"
 						:phase="myClue?.phase"
 						:clue="myClue?.clue ?? null"
-						:pending="clue.pending.value"
-						:code="clue.code.value"
+						:pending="clue.pending.value || clue.held.value"
+						:code="clue.held.value ? null : clue.code.value"
 						:can-retry="clue.canRetry.value"
 						:locked="paused"
 						:warn="warn"
@@ -372,11 +384,11 @@ onKeyStroke([' ', 'Escape'], (e) => {
 						@send="(text: string) => sendClue(clue.run({ round: round(), clue: text }))"
 						@retry="sendClue(clue.retry())"
 					/>
-					<GameRecordLog v-if="wide" :history="record" :mode="mode" />
+					<GameRecordLog v-if="wide" :history="record" :mode="mode" :seat="seat" :players="shown.players" />
 					<UDrawer v-else :title="t('game.record.title')">
 						<UButton block color="neutral" variant="outline" icon="i-lucide-scroll-text" :label="t('game.record.open', { count: record.length })" />
 						<template #body>
-							<GameRecordLog :history="record" :mode="mode" />
+							<GameRecordLog :history="record" :mode="mode" :seat="seat" :players="shown.players" />
 						</template>
 					</UDrawer>
 				</div>

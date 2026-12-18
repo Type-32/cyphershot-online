@@ -4,7 +4,6 @@ import { drizzle } from 'drizzle-orm/pglite'
 import { eq } from 'drizzle-orm'
 import * as schema from '../server/db/schema'
 import { dispatch, lockRoom, peek, type PlayRequest } from '../server/utils/game/store'
-import { forget, touch } from '../server/utils/live'
 import type { MatchView, RoomView } from '../shared/rooms'
 
 const pg = new PGlite()
@@ -18,8 +17,7 @@ beforeAll(async () => {
 	const journal = await Bun.file(new URL('meta/_journal.json', migrations)).json()
 	for (const { tag } of journal.entries) await pg.exec(await Bun.file(new URL(`${tag}.sql`, migrations)).text())
 	await db.insert(schema.user).values(ids.map(id => ({ id, username: id })))
-	await db.insert(schema.activeSession).values(ids.map(userId => ({ userId, id: uuid(), expiresAt: new Date(Date.now() + 60000) })))
-	ids.forEach(touch)
+	await db.insert(schema.activeSession).values(ids.map(userId => ({ userId, id: uuid(), seenAt: new Date(), expiresAt: new Date(Date.now() + 60000) })))
 }, 15000)
 afterAll(() => pg.close())
 
@@ -94,7 +92,9 @@ test('lock-free reads match the locked path and defer to it when something is du
 	expect(withoutTime(await peek(db, 'six', { resource: 'rooms' }))).toEqual(withoutTime(await send('six', read)))
 	await expect(peek(db, 'one', read)).rejects.toThrow('NOT_ROOM_MEMBER')
 	// A player dropping out changes the match: the read hands over to the locked path, which pauses it.
-	forget('six')
+	await db.update(schema.activeSession).set({ seenAt: null }).where(eq(schema.activeSession.userId, 'six'))
+	// The player asking counts as present even before their own heartbeat lands.
+	expect(await peek(db, 'six', read)).toMatchObject({ members: [{ online: true }, { online: true }] })
 	expect(await peek(db, 'five', read)).toBeUndefined()
 	expect(await send('five', { resource: 'games', id: started.gameId! })).toMatchObject({ pause: { missing: [{ seat: 1, reason: 'offline' }] } })
 	expect(await peek(db, 'five', { resource: 'games', id: started.gameId! })).toMatchObject({ pause: { missing: [{ seat: 1 }] } })

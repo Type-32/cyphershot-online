@@ -112,7 +112,8 @@ export function matchView(m: Match, id: string, roomId: string, revision: number
 	const pause = m.pausedAt === null ? null : {
 		id: m.pauseId, showAt: m.pausedAt + 5000, votes: m.votes, missing: m.missing,
 	}
-	if (pause) board.actions = pause.missing.some(p => p.seat === seat) ? ['return'] : ['abandon-vote']
+	// The real actions stay listed, so the client keeps what the player selected; it disables them while paused.
+	if (pause) board.actions = [...board.actions, pause.missing.some(p => p.seat === seat) ? 'return' : 'abandon-vote']
 	const since = pause ? null : m.owedSince[seat]
 	return {
 		...base, status: m.rules.outcome ? 'finished' : 'playing', board, pause,
