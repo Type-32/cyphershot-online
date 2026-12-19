@@ -26,13 +26,13 @@ Each slice is playable on its own.
 - The Fire and Plant buttons are gone. The first pick marks a point and can be moved; the second pick of the same point confirms.
 - The record sheets per guesser (built by sync-1) get the clipboard look: clip, ruled paper, handwriting.
 
-### Slice 2. The informant's desk
+### Slice 2. The informant's desk (built)
 
 - Desk scene around the existing clue field: typewriter with a lampboard, the recon map, a folded newspaper, the telegraph key.
 - Typing: key and lamp light per letter, typewriter key and carriage sounds.
 - Sending: the sheet tears off, the text scrambles into cipher letters, then turns into Morse dots and dashes that leave through the telegraph key with its tone.
 
-### Slice 3. The agent's station, the periscope and the impact
+### Slice 3. The agent's station, the periscope and the impact (built)
 
 - Waiting: the station (receiver, clipboard, the tool's controls) with no grid.
 - Receiving: the printer taps out Morse, which resolves into cipher text and then into the clue.

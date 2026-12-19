@@ -1,12 +1,14 @@
 import type { MatchView } from '#shared/rooms'
 
 const clueMs = 800 // the board wakes up while the slip decrypts
+const impactMs = 2200 // a shell's or a bomb stick's delivery, then the mark
 const pauseMs = 600 // colour drains or returns
 const calmMs = 300 // every beat collapses to a quick fade under calm
 
 function duration(item: Beat): number {
 	switch (item.type) {
 		case 'shotResolved':
+			return impactMs
 		case 'roundAdvanced':
 		case 'flagReplaced':
 			return beat.moment

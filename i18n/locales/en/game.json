@@ -35,6 +35,26 @@
       "plantHint": "Your flag was hit. Plant a new one.",
       "locked": "Shot locked at {coordinate}. Waiting for your partner."
     },
+    "station": {
+      "gun": {
+        "name": "Gun battery",
+        "open": "Look through the periscope"
+      },
+      "bomber": {
+        "name": "Bomber crew",
+        "open": "Take the bombsight"
+      },
+      "awaiting": "Awaiting signal…",
+      "sealed": "Signal in · sealed until you transmit",
+      "receiving": "Receiving · click to skip",
+      "clue": "Clue",
+      "close": "Back to the station"
+    },
+    "desk": {
+      "paper": "The Evening Courier",
+      "notice": "Censored · do not send",
+      "skip": "Transmitting · click to skip"
+    },
     "clue": {
       "title": "Clue",
       "label": "Clue, up to three words",
@@ -43,7 +63,7 @@
       "scaleWords": "Scale words you cannot use",
       "count": "no words | 1 of 3 words | {count} of 3 words",
       "rules": "Remove the struck words: no scale words, no numbers, no single letters A–F.",
-      "send": "Send",
+      "send": "Transmit",
       "sending": "Sending clue",
       "sent": "Sent",
       "sealed": "Sealed",

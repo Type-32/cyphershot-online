@@ -12,6 +12,16 @@ export function flagTeam(mode: Mode, lane: Lane): Team {
 	return mode === 'coop' ? 'coop' : lane === 0 ? 'blue' : 'red'
 }
 
+export type Tool = 'gun' | 'bomber'
+
+/**
+ * The weapon an Agent fires on `lane`, chosen per match from its id. The two lanes always get different
+ * ones, and every client agrees without asking the server.
+ */
+export function agentTool(matchId: string, lane: Lane): Tool {
+	return (Number.parseInt(matchId.slice(0, 2), 16) + lane) % 2 ? 'bomber' : 'gun'
+}
+
 export function seatRole(mode: Mode, seat: number) {
 	return roles[mode][seat]!
 }

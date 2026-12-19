@@ -19,17 +19,23 @@ const props = defineProps<{
 	/** The sent slip is flying to a seat chip that shares its layout id. */
 	holding?: boolean
 }>()
-const emit = defineEmits<{ send: [string], retry: [] }>()
+const emit = defineEmits<{ send: [string], retry: [], transmitted: [] }>()
 
 const { t } = useI18n()
 const feedback = useFeedback()
+const calm = useCalm()
 const text = ref('')
 /** Kept so the face-down slip has something to flip to before the server releases it. */
 const sent = ref('')
 const nudging = ref(false)
-/** Folded from send until the slip has landed or bounced back. */
-const folded = ref(false)
+/** The sending ceremony is playing; a refusal cuts it short. */
+const transmitting = ref(false)
 const input = useTemplateRef('input')
+
+// Enigma lampboard: each typed letter lights its cipher lamp for a moment.
+const lampRows = ['QWERTZUIO', 'ASDFGHJK', 'PYXCVBNML']
+const lamp = ref<string | null>(null)
+let lampTimer: ReturnType<typeof setTimeout> | undefined
 
 const endpoints = computed(() => [...props.axes.x, ...props.axes.y])
 const wordPattern = /\p{L}[\p{L}\p{M}]*/gu
@@ -48,21 +54,36 @@ const flagged = computed(() => tokens.value.flatMap(token => token.axis ? [token
 const valid = computed(() => words.value >= 1 && words.value <= 3 && text.value.trim().length <= 80 && !struck.value)
 
 watch(text, (now, before) => {
-	if (now.length > before.length) feedback('key')
+	if (now.length <= before.length) return
+	feedback('type')
+	const letters = cipherLetters(now)
+	const last = cipherLetters(now.slice(before.length)).at(-1)
+	if (!last) return
+	lamp.value = encipher(last, letters.length - 1)
+	clearTimeout(lampTimer)
+	lampTimer = setTimeout(() => lamp.value = null, 220)
+})
+// The margin bell rings as the last allowed word begins.
+watch(words, (now, before) => {
+	if (now === 3 && before < 3) feedback('bell')
 })
 watch(() => words.value > 3, (over) => {
 	if (over) nudging.value = true
 })
 watch(() => props.code, (code) => {
-	if (code) nudging.value = true
-})
-watch(() => [props.code, props.open, props.holding] as const, ([code, open, holding]) => {
-	if (code || (!open && !holding)) folded.value = false
+	if (!code) return
+	nudging.value = true
+	transmitting.value = false
 })
 watch(() => props.open, (open) => {
 	if (!open && props.phase && props.phase !== 'clue') text.value = ''
-	else if (open) nextTick(focus)
+	else if (open) {
+		// A fresh sheet rolls into the carriage.
+		feedback('carriage')
+		nextTick(focus)
+	}
 })
+onBeforeUnmount(() => clearTimeout(lampTimer))
 
 function send() {
 	if (!valid.value || props.pending || props.locked) {
@@ -70,9 +91,16 @@ function send() {
 		return
 	}
 	sent.value = text.value.trim()
-	folded.value = true
-	feedback('slide')
+	transmitting.value = !calm.value
 	emit('send', sent.value)
+	if (!calm.value) return
+	feedback('tear')
+	emit('transmitted')
+}
+
+function transmitted() {
+	transmitting.value = false
+	emit('transmitted')
 }
 
 function focus() {
@@ -85,8 +113,10 @@ defineExpose({ focus })
 	<section class="space-y-3" :aria-label="t('game.clue.title')">
 		<h2 class="font-brand text-sm uppercase tracking-[0.2em] text-muted">{{ t('game.clue.title') }}</h2>
 
+		<GameTransmission v-if="transmitting" :text="sent" @done="transmitted" />
+
 		<motion.div
-			v-if="pending || folded"
+			v-else-if="pending || holding"
 			layout-id="clue-slip"
 			class="paper animate-breathe origin-top rounded-sm p-3 font-brand text-lg ring-1 ring-default"
 			:initial="{ scaleY: 1 }"
@@ -106,30 +136,51 @@ defineExpose({ focus })
 			:transition="spring.pop"
 			@submit.prevent="send"
 		>
-			<p class="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted" :aria-label="t('game.clue.scaleWords')">
-				<span>{{ t('game.clue.avoid') }}</span>
-				<span
-					v-for="word in endpoints"
-					:key="word"
-					class="font-mono uppercase"
-					:class="{ 'text-error line-through': flagged.includes(word), 'animate-nudge': flagged.includes(word) && nudging }"
-				>{{ word }}</span>
-			</p>
-			<UInput
-				ref="input"
-				v-model="text"
-				:maxlength="80"
-				:placeholder="t('game.clue.placeholder')"
-				:aria-label="t('game.clue.label')"
-				:aria-invalid="struck || words > 3"
-				:disabled="locked"
-				size="xl"
-				class="w-full"
-				:class="{ 'animate-nudge': nudging, 'animate-breathe': warn && !nudging }"
-				:ui="{ base: 'font-brand text-lg' }"
-				autocomplete="off"
-				@animationend="nudging = false"
-			/>
+			<!-- Newspaper clipping: the censor's list of words that may not be sent. -->
+			<div class="paper -rotate-1 px-3 py-2 text-highlighted shadow-md ring-1 ring-default" :aria-label="t('game.clue.scaleWords')" role="group">
+				<p class="border-b-2 border-double border-current pb-0.5 text-center font-masthead text-xl leading-none" aria-hidden="true">{{ t('game.desk.paper') }}</p>
+				<p class="mt-1 text-center font-news text-[0.65rem] font-bold uppercase tracking-widest">{{ t('game.desk.notice') }}</p>
+				<p class="mt-1 flex flex-wrap justify-center gap-x-2 gap-y-0.5 font-news text-sm">
+					<span class="sr-only">{{ t('game.clue.avoid') }}</span>
+					<span
+						v-for="word in endpoints"
+						:key="word"
+						class="uppercase"
+						:class="{ 'text-error line-through decoration-2': flagged.includes(word), 'animate-nudge': flagged.includes(word) && nudging }"
+					>{{ word }}</span>
+				</p>
+			</div>
+
+			<!-- Typewriter: a sheet in the carriage over an Enigma lampboard. -->
+			<div class="space-y-2 rounded-md bg-accented p-2 ring-1 ring-default">
+				<div class="h-2 rounded-full bg-inverted/25" aria-hidden="true" />
+				<div class="paper rounded-sm px-1 focus-within:ring-2 focus-within:ring-primary" :class="{ 'animate-nudge': nudging, 'animate-breathe': warn && !nudging }" @animationend="nudging = false">
+					<UInput
+						ref="input"
+						v-model="text"
+						variant="none"
+						:maxlength="80"
+						:placeholder="t('game.clue.placeholder')"
+						:aria-label="t('game.clue.label')"
+						:aria-invalid="struck || words > 3"
+						:disabled="locked"
+						size="xl"
+						class="w-full"
+						:ui="{ base: 'font-brand text-lg' }"
+						autocomplete="off"
+					/>
+				</div>
+				<div class="space-y-1 py-1" aria-hidden="true">
+					<div v-for="row in lampRows" :key="row" class="flex justify-center gap-1">
+						<span
+							v-for="letter in row"
+							:key="letter"
+							class="flex size-5 items-center justify-center rounded-full font-mono text-[0.6rem] transition-[background-color,color,box-shadow] duration-150"
+							:class="lamp === letter ? 'bg-primary text-inverted shadow-[0_0_10px_var(--ui-primary)]' : 'bg-default text-dimmed ring-1 ring-default'"
+						>{{ letter }}</span>
+					</div>
+				</div>
+			</div>
 			<p v-if="struck" class="flex flex-wrap gap-1.5 font-brand" aria-hidden="true">
 				<span v-for="(token, i) in tokens" :key="i" :class="{ 'text-error line-through decoration-2': token.bad }">{{ token.raw }}</span>
 			</p>
@@ -142,7 +193,7 @@ defineExpose({ focus })
 					</span>
 					{{ t('game.clue.count', { count: words }, words) }}
 				</span>
-				<UButton type="submit" icon="i-lucide-send" :label="t('game.clue.send')" :disabled="locked || !valid">
+				<UButton type="submit" icon="i-lucide-radio-tower" :label="t('game.clue.send')" :disabled="locked || !valid">
 					<template #trailing>
 						<UKbd value="enter" class="max-sm:hidden" />
 					</template>

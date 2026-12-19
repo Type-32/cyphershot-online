@@ -98,7 +98,7 @@ watch(() => actions.value.includes('flag') ? 'own' : actions.value.includes('gue
 const coopKey = computed<Spec['key']>(() => {
 	const b = current.value
 	if (b?.type === 'shotResolved' || b?.type === 'flagReplaced') return b.lane === role.value.guess ? 'aim' : 'own'
-	return actions.value.includes('clue') || actions.value.includes('flag') ? 'own' : 'aim'
+	return sending.value || actions.value.includes('clue') || actions.value.includes('flag') ? 'own' : 'aim'
 })
 const visible = computed(() => {
 	if (mode.value === 'coop') return specs.value.filter(s => s.key === coopKey.value)
@@ -151,18 +151,36 @@ async function place(request: Promise<MatchView | undefined>) {
 
 const slipAt = ref<number | null>(null)
 const myClue = computed(() => live.value?.board.attempts.find(a => a.lane === role.value.clue))
-async function sendClue(request: Promise<MatchView | undefined>) {
-	const view = await request
-	settle(clue, view)
-	if (!view || mode.value === 'coop') return
-	// Classic: the slip flies to my Agent's chip.
+/** My clue's sending ceremony is playing: the desk stays in view until it ends. */
+const sending = ref(false)
+// Classic: once the clue is both accepted and done transmitting, the slip flies to my Agent's chip.
+let flight = { accepted: false, landed: false }
+function fly() {
+	if (!flight.accepted || !flight.landed || mode.value === 'coop') return
+	flight = { accepted: false, landed: false }
 	slipAt.value = game.value?.players.find(p => p.seat !== seat.value && seatRole(mode.value, p.seat).guess === role.value.clue)?.seat ?? null
 	setTimeout(() => slipAt.value = null, beat.moment)
+}
+function transmitted() {
+	sending.value = false
+	flight.landed = true
+	fly()
+}
+/** `landed`: no sending ceremony plays for this request (a retry or a resend). */
+async function sendClue(request: Promise<MatchView | undefined>, landed = false) {
+	flight = { accepted: false, landed }
+	sending.value = !landed
+	const view = await request
+	// A refusal stops the ceremony, and the desk with it.
+	if (!view) sending.value = false
+	settle(clue, view)
+	flight.accepted = !!view
+	fly()
 }
 const round = () => live.value?.board.round ?? 0
 resendOnResume(game, guess, () => fire(guess.retry()))
 resendOnResume(game, plant, () => place(plant.retry()))
-resendOnResume(game, clue, () => sendClue(clue.retry()))
+resendOnResume(game, clue, () => sendClue(clue.retry(), true))
 const held = computed(() => guess.held.value || plant.held.value || clue.held.value)
 
 // Who owes an action now: the HUD shows a thinking loop on their chip.
@@ -205,6 +223,30 @@ const informant = computed(() => {
 	const giver = game.value?.players.find(p => seatRole(mode.value, p.seat).clue === role.value.guess && p.seat !== seat.value)
 	return giver ? seatName(giver.seat) : ''
 })
+
+// Agent station: my weapon this match, and no sight until my clue has come in and been read.
+const tool = computed(() => role.value.guess === null || !game.value ? null : agentTool(game.value.id, role.value.guess))
+const receiving = ref(false)
+const sightHidden = computed(() => {
+	const a = incoming.value
+	return receiving.value || (!!a && (a.phase === 'clue' || a.phase === 'locked'))
+})
+/** The sight fills the screen. The same board moves there, so a marked point and fresh marks stay. */
+const sighting = ref(false)
+const scrollLock = useScrollLock(import.meta.client ? document.body : null)
+watch(sightHidden, (hidden) => {
+	if (hidden) sighting.value = false
+})
+watch(sighting, async (open) => {
+	scrollLock.value = open
+	if (!open) return
+	await nextTick()
+	document.querySelector<HTMLElement>('[data-sight] [data-x][tabindex="0"]')?.focus()
+})
+function closeSight(event: KeyboardEvent) {
+	// Escape first drops a marked point; only an unhandled Escape leaves the sight.
+	if (!event.defaultPrevented) sighting.value = false
+}
 
 const quitting = ref(false)
 
@@ -310,13 +352,15 @@ onKeyStroke([' ', 'Escape'], (e) => {
 							:transition="spring.pop"
 						>
 							<AnimatePresence mode="wait">
-								<GameClueSlip
-									v-if="incoming && (mode !== 'coop' || coopKey === 'aim')"
-									:key="`${incoming.id}-${incoming.clue || incoming.phase === 'locked' ? 'in' : 'wait'}`"
+								<!-- Keyed by attempt only: the receiver must see the clue arrive to print it. -->
+								<GameReceiver
+									v-if="incoming && tool && (mode !== 'coop' || coopKey === 'aim')"
+									:key="incoming.id"
 									:caption="mode === 'coop' ? t('game.clue.partner') : t('game.clue.from', { name: informant })"
 									:clue="incoming.clue"
 									:sealed="incoming.phase === 'locked' && !incoming.clue"
-									:waiting="t('game.clue.awaiting')"
+									:tool="tool"
+									@receiving="(on: boolean) => receiving = on"
 								/>
 								<p v-else-if="incoming?.phase === 'locked'" key="arrived" class="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-primary" role="status">
 									<UIcon name="i-lucide-mail" />
@@ -347,8 +391,32 @@ onKeyStroke([' ', 'Escape'], (e) => {
 								@click="current && skip()"
 							>
 								<!-- Hidden boards stay mounted: they keep their selection and the marks a reveal just drew. -->
-								<div v-for="spec in specs" v-show="visible.includes(spec)" :key="spec.key" class="min-w-0 space-y-2" :class="{ 'animate-breathe': warn && spec.interactive }">
+								<div v-for="spec in specs" v-show="visible.includes(spec) && !(spec.key === 'aim' && sightHidden)" :key="spec.key" class="min-w-0 space-y-2" :class="{ 'animate-breathe': warn && spec.interactive }">
+									<UButton
+										v-if="spec.key === 'aim' && tool && !sighting"
+										block
+										color="neutral"
+										variant="outline"
+										:icon="tool === 'gun' ? 'i-lucide-scan-eye' : 'i-lucide-plane'"
+										:label="t(`game.station.${tool}.open`)"
+										@click.stop="sighting = true"
+									/>
+									<Teleport to="body" :disabled="!(spec.key === 'aim' && sighting)">
+									<div
+										:data-sight="spec.key === 'aim' && sighting ? '' : undefined"
+										:role="spec.key === 'aim' && sighting ? 'dialog' : undefined"
+										:aria-modal="spec.key === 'aim' && sighting ? 'true' : undefined"
+										:aria-label="spec.key === 'aim' && sighting && tool ? t(`game.station.${tool}.open`) : undefined"
+										:class="spec.key === 'aim' && sighting ? 'fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 overflow-auto bg-neutral-950 p-3 text-neutral-100' : 'space-y-2'"
+										@keydown.esc="closeSight"
+										@click="current && skip()"
+									>
+									<div v-if="spec.key === 'aim' && sighting" class="flex w-full max-w-[min(92vw,calc(100dvh-9rem))] items-center gap-3">
+										<p class="min-w-0 flex-1 truncate font-brand text-lg"><span class="me-2 font-mono text-xs uppercase tracking-widest text-neutral-400">{{ t('game.station.clue') }}</span>{{ incoming?.clue }}</p>
+										<UButton color="neutral" variant="outline" icon="i-lucide-x" :label="t('game.station.close')" @click.stop="sighting = false" />
+									</div>
 									<GameBoard
+										:class="{ 'max-w-[min(92vw,calc(100dvh-9rem))]!': spec.key === 'aim' && sighting }"
 										:ref="(el: unknown) => bind(spec.key, el)"
 										:axes="board.axes"
 										:target="spec.target"
@@ -361,6 +429,8 @@ onKeyStroke([' ', 'Escape'], (e) => {
 										:beat="laneBeat(spec.lane)"
 										:title="spec.title"
 										:caption="mode === 'coop' || visible.length === specs.length"
+										:skin="spec.lane === role.clue ? 'map' : spec.key === 'aim' && tool ? 'aerial' : undefined"
+										:tool="tool ?? undefined"
 										@fire="(point: Point) => fire(guess.run({ round: round(), point }), point)"
 										@plant="(point: Point) => place(plant.run({ round: round(), point }))"
 									/>
@@ -377,6 +447,8 @@ onKeyStroke([' ', 'Escape'], (e) => {
 										<UButton v-if="plant.canRetry.value" size="xs" variant="link" color="error" :label="t('common.retry')" :loading="plant.pending.value" @click="place(plant.retry())" />
 									</p>
 									<p v-if="spec.interactive === 'plant'" class="text-xs text-muted">{{ t('game.boards.plantHint') }}</p>
+									</div>
+									</Teleport>
 								</div>
 							</div>
 						</motion.div>
@@ -397,7 +469,8 @@ onKeyStroke([' ', 'Escape'], (e) => {
 						:warn="warn"
 						:holding="slipAt !== null"
 						@send="(text: string) => sendClue(clue.run({ round: round(), clue: text }))"
-						@retry="sendClue(clue.retry())"
+						@retry="sendClue(clue.retry(), true)"
+						@transmitted="transmitted"
 					/>
 					<GameRecordLog v-if="wide" :history="record" :mode="mode" :seat="seat" :players="shown.players" />
 					<UDrawer v-else :title="t('game.record.title')">

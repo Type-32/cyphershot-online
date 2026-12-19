@@ -6,6 +6,8 @@
   --font-mono: 'Geist Mono', monospace;
   --font-brand: 'Special Elite', 'Courier New', monospace;
   --font-hand: 'Caveat', cursive;
+  --font-news: 'Old Standard TT', Georgia, serif;
+  --font-masthead: 'UnifrakturMaguntia', 'Old English Text MT', serif;
 }
 
 :root {
