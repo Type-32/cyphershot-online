@@ -37,18 +37,14 @@
     },
     "station": {
       "gun": {
-        "name": "Gun battery",
-        "open": "Look through the periscope"
+        "name": "Gun battery"
       },
       "bomber": {
-        "name": "Bomber crew",
-        "open": "Take the bombsight"
+        "name": "Bomber crew"
       },
       "awaiting": "Awaiting signal…",
       "sealed": "Signal in · sealed until you transmit",
-      "receiving": "Receiving · click to skip",
-      "clue": "Clue",
-      "close": "Back to the station"
+      "receiving": "Receiving · click to skip"
     },
     "desk": {
       "paper": "The Evening Courier",

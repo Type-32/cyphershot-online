@@ -11,7 +11,7 @@ The game plays as a 1940s signals operation. Informants are Allied spies behind 
 | How the tool is chosen | Derived from the match id (`(first byte of the id + lane) % 2`), so every client agrees without a server change. |
 | Typing a clue | A real text field (any language, any keyboard) dressed as an Enigma-style machine: keys and lamps light as letters are typed, typewriter sounds play. |
 | Ceremony | Plays in full every round. A click, Space or Escape skips it. "Reduce effects" collapses it to a short fade. |
-| Aiming | Through a periscope or bombsight that fills the screen. The clue slip stays tucked at the edge and opens on a tap. |
+| Aiming | Always through the weapon's optics, drawn by a WebGL shader under the grid: periscope (round aperture, lens distortion, crosshair) or bombsight (glass, drifting clouds). The clue stays in the receiver above. Without WebGL the plain photograph shows. |
 | Confirming a target | Pick a point to mark it; pick the marked point again to confirm. No separate button. |
 | Phones | Portrait and landscape both work. The grid is sized from the shorter side of the screen. |
 | Sound and art | Sourced samples and illustrations, free licences first (CC0, then CC BY). A paid asset is only bought after the price is agreed. Every file is listed with its source and licence in `public/media/CREDITS.md`. Sound respects the existing mute switch and starts only after the first interaction. |
@@ -36,7 +36,7 @@ Each slice is playable on its own.
 
 - Waiting: the station (receiver, clipboard, the tool's controls) with no grid.
 - Receiving: the printer taps out Morse, which resolves into cipher text and then into the clue.
-- Aiming: full-screen periscope (gun) or bombsight (bomber) over an aerial-photograph grid. Flags and marks float above the photograph.
+- Aiming: the sight is always the periscope (gun) or bombsight (bomber) over the aerial photograph, rendered by `Game/Scope.vue` (a fragment shader with grain, flicker, muzzle flash and impact shockwaves). Craters, marks and the grid sit above it in the page.
 - Reveal, when every shot is in: the gun fires, loudly, and leaves one large crater; the bomber's stick of bombs falls away and drifts onto the target, leaving several small ones. A hit and a miss look and sound different.
 
 ### Slice 4. The newspaper (built)
