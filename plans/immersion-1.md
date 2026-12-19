@@ -39,7 +39,7 @@ Each slice is playable on its own.
 - Aiming: full-screen periscope (gun) or bombsight (bomber) over an aerial-photograph grid. Flags and marks float above the photograph.
 - Reveal, when every shot is in: the gun fires, loudly, and leaves one large crater; the bomber's stick of bombs falls away and drifts onto the target, leaving several small ones. A hit and a miss look and sound different.
 
-### Slice 4. The newspaper
+### Slice 4. The newspaper (built)
 
 - The last round ends on a front page: headline for the result, the score, the round-by-round record as the report, and an illustration per outcome.
 - An abandoned match gets a short "operation called off" notice instead.

@@ -304,18 +304,14 @@ onKeyStroke([' ', 'Escape'], (e) => {
 		<p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
 
 		<AnimatePresence mode="wait">
-			<motion.section
-				v-if="aborted"
-				key="aborted"
-				class="dossier mx-auto my-10 flex w-full max-w-lg flex-col items-center gap-5 p-8 text-center"
-				:initial="{ scaleY: 0.1, opacity: 0 }"
-				:animate="{ scaleY: 1, opacity: 1 }"
-				:transition="spring.pop"
-			>
-				<FxStamp :label="t('game.aborted.title')" color="error" class="text-3xl!" />
-				<p class="text-muted">{{ abortReason }}</p>
-				<UButton icon="i-lucide-arrow-left" :label="t('game.results.lobby')" autofocus @click="emit('dismiss')" />
-			</motion.section>
+			<GameNewspaper v-if="aborted" key="aborted" class="my-10" brief :headline="t('game.paper.headline.aborted')" :deck="abortReason">
+				<div class="flex justify-center">
+					<FxStamp :label="t('game.aborted.title')" color="error" />
+				</div>
+				<template #footer>
+					<UButton icon="i-lucide-arrow-left" :label="t('game.results.lobby')" autofocus @click="emit('dismiss')" />
+				</template>
+			</GameNewspaper>
 
 			<motion.div
 				v-else-if="shown && board"
@@ -340,7 +336,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 					</p>
 
 					<AnimatePresence mode="wait">
-						<GameResults v-if="shown.status === 'finished'" key="results" :board="board" @dismiss="emit('dismiss')" />
+						<GameResults v-if="shown.status === 'finished'" key="results" :board="board" :players="shown.players" @dismiss="emit('dismiss')" />
 						<GameSetup v-else-if="board.phase === 'setup'" key="setup" :board="board" :actions="actions" :seat="seat" :locked="paused" :warn="warn" />
 						<motion.div
 							v-else

@@ -99,6 +99,39 @@
       "ranks": ["Rookie", "Field Agent", "Operative", "Handler", "Spymaster", "Legend"],
       "lobby": "Back to lobby"
     },
+    "paper": {
+      "edition": "Late edition",
+      "price": "One penny",
+      "and": " and ",
+      "byline": "From our special correspondent",
+      "round": "Round {round}",
+      "tally": "Final tally",
+      "citation": "Citation",
+      "headline": {
+        "perfect": "Every target destroyed",
+        "strong": "Decisive blows struck",
+        "fair": "Agents find their mark",
+        "poor": "Operation lost in the fog",
+        "win": "{team} network carries the day",
+        "draw": "Deadlock on every front",
+        "aborted": "Operation called off"
+      },
+      "deck": {
+        "coop": "Agents {agents} find {score} of six targets",
+        "classic": "Red {red}, Blue {blue} after {rounds} rounds of covert exchange"
+      },
+      "caption": {
+        "crowd": "Crowds fill the streets as word of the operation spreads.",
+        "bombers": "The squadron turns for home, its work done.",
+        "aerial": "Reconnaissance photograph of the target area."
+      },
+      "shot": {
+        "hit": "Acting on the dispatch “{clue}”, {name} struck {coordinate}: a direct hit.",
+        "miss": "{name}, guided by “{clue}”, came down at {coordinate} and found nothing.",
+        "hitPlain": "{name} struck {coordinate}: a direct hit.",
+        "missPlain": "{name} came down at {coordinate} and found nothing."
+      }
+    },
     "pause": {
       "title": "Signal lost",
       "waiting": "Waiting for {names}",
