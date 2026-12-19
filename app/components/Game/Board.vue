@@ -2,7 +2,7 @@
 import { motion, type AnimationOptions, type DOMKeyframesDefinition } from 'motion-v'
 import { promiseTimeout } from '@vueuse/core'
 import { coordinateLabel, type Point, type Shot } from '#shared/game'
-import type { Team } from '~/utils/seats'
+import type { Team, Tool } from '~/utils/seats'
 
 type Mark = { guess: Point, hit: boolean }
 
@@ -22,12 +22,19 @@ const props = withDefaults(defineProps<{
 	title: string
 	/** Show the title above the board; off when a tab already names it. */
 	caption?: boolean
-}>(), { target: null, interactive: null, disabled: false, pending: false, beat: null, caption: true })
+	/** `map`: the informant's recon map, drawn on contour paper. `aerial`: the Agent's sight over a reconnaissance photograph. */
+	skin?: 'map' | 'aerial'
+	/** With `aerial`: the weapon whose sight frames the photograph and whose shots land on it. */
+	tool?: Tool
+	/** With `aerial`: every shot fired on this board this match. Their craters stay on the photograph. */
+	scars?: readonly Shot[]
+}>(), { target: null, interactive: null, disabled: false, pending: false, beat: null, caption: true, tool: 'gun', scars: () => [] })
 
 const emit = defineEmits<{ fire: [point: Point], plant: [point: Point] }>()
 
 const { t } = useI18n()
 const feedback = useFeedback()
+const tone = useTone()
 const calm = useCalm()
 const [scope, animate] = useAnimate()
 const field = useTemplateRef<HTMLElement>('field')
@@ -60,6 +67,79 @@ const tracer = ref<Point | null>(null)
 const shock = ref<Point | null>(null)
 const stamp = ref(false)
 let planted: Point | null = null
+
+// Impacts on the aerial photograph, in % of the field. A shell leaves one big crater; a stick of bombs
+// leaves four small ones around the aim point, turned per point so neighbouring sticks differ.
+type Crater = { dx: number, dy: number, big: boolean }
+const stick: [number, number][] = [[0, 0], [-4.5, -2.5], [3.5, -4], [1.5, 4.5]]
+function craters(p: Point): Crater[] {
+	if (props.tool === 'gun') return [{ dx: 0, dy: 0, big: true }]
+	const turn = (p.x + p.y) % 4
+	return stick.map(([dx, dy]) => {
+		for (let i = 0; i < turn; i++) [dx, dy] = [-dy, dx]
+		return { dx, dy, big: false }
+	})
+}
+const at = (p: Point, c: Crater) => ({ left: `calc(${p.x * 20}% + ${c.dx}%)`, top: `calc(${(5 - p.y) * 20}% + ${c.dy}%)` })
+let nextFx = 0
+const bursts = ref<{ id: number, p: Point, c: Crater, smoke?: boolean }[]>([])
+const bombs = ref<{ id: number, p: Point, c: Crater, delay: number }[]>([])
+const shell = ref<Point | null>(null)
+const aerial = computed(() => props.skin === 'aerial')
+/** Grid labels: dim on paper, bright with a shadow on the photograph. */
+const ink = computed(() => aerial.value ? 'text-white/85 [text-shadow:0_0_3px_rgb(0_0_0)]' : 'text-dimmed')
+
+function burst(p: Point, c: Crater, smoke = false) {
+	bursts.value = [...bursts.value, { id: nextFx++, p, c, smoke }]
+}
+
+/**
+ * Craters on the photograph: every earlier shot of the match, then the ones landing in this reveal.
+ * Keyed and shaped by point and repeat count, so a crater stays the same element (and its pencil note is
+ * not drawn again) when the reveal's shot joins the history.
+ */
+const pits = computed(() => {
+	if (!aerial.value) return []
+	const seen = new Map<string, number>()
+	return [...props.scars, ...ghosts.value].map(({ guess, hit }) => {
+		const point = `${guess.x},${guess.y}`
+		const repeat = seen.get(point) ?? 0
+		seen.set(point, repeat + 1)
+		return { key: `${point}#${repeat}`, guess, hit, seed: guess.x * 7 + guess.y * 13 + repeat * 31 }
+	})
+})
+/** Where the pencil note goes: away from the nearest edge. */
+const noteSide = (p: Point) => ({ right: p.x >= 4, below: p.y >= 4 })
+
+/** The weapon's own delivery, before the mark lands: about a second. A hit burns on in smoke. */
+async function strike(guess: Point, hit: boolean) {
+	if (props.tool === 'gun') {
+		feedback('cannon')
+		fx('[data-flash]', { opacity: [0, 0.85, 0] }, { duration: 0.18 })
+		fx('[data-field]', { x: [0, -10, 8, -5, 0], y: [0, 6, -4, 2, 0] }, { duration: 0.35 })
+		tone(500, 900, 420, 0.03)
+		shell.value = guess
+		await promiseTimeout(550)
+		shell.value = null
+		feedback('impact')
+		burst(guess, craters(guess)[0]!)
+		if (hit) burst(guess, craters(guess)[0]!, true)
+		await promiseTimeout(250)
+		return
+	}
+	tone(1100, 1700, 450, 0.05)
+	bombs.value = craters(guess).map((c, i) => ({ id: nextFx++, p: guess, c, delay: i * 0.08 }))
+	await promiseTimeout(1050)
+	bombs.value = []
+	for (const [i, c] of craters(guess).entries()) {
+		setTimeout(() => {
+			burst(guess, c)
+			if (i % 2 === 0) feedback('bombs')
+		}, i * 110)
+	}
+	if (hit) setTimeout(() => burst(guess, { dx: 0, dy: 0, big: true }, true), 200)
+	await promiseTimeout(350)
+}
 
 const live = computed(() => !!props.interactive && !props.disabled && !props.pending)
 const shownMarks = computed(() => [...props.marks, ...ghosts.value].map((mark, i) => ({ ...mark, i })).filter(mark => mark.i >= wiped.value))
@@ -178,6 +258,7 @@ function onDragEnd(event: PointerEvent) {
 async function shotLanded({ guess, hit }: Shot) {
 	if (props.perspective === 'attack') {
 		cursor.value = guess
+		if (aerial.value && !calm.value) await strike(guess, hit)
 		if (hit && !calm.value) await promiseTimeout(beat.freeze)
 		ghosts.value = [...ghosts.value, { guess, hit }]
 		feedback(hit ? 'hit' : 'miss')
@@ -186,7 +267,8 @@ async function shotLanded({ guess, hit }: Shot) {
 			return
 		}
 		shock.value = guess
-		stamp.value = true
+		// On the photograph the crater and the pencil note say it; elsewhere the stamp does.
+		stamp.value = !aerial.value
 		if (!calm.value) fx('[data-field]', { x: [0, -6, 5, -3, 0] }, { duration: draw })
 		return
 	}
@@ -257,7 +339,7 @@ defineExpose({
 		<p v-if="caption" class="mb-2 font-brand text-sm tracking-widest text-muted uppercase">
 			{{ title }}
 		</p>
-		<div class="relative aspect-square w-full touch-manipulation select-none" @pointermove="onPointerMove" @pointerleave="hovering = false">
+		<div class="relative aspect-square w-full touch-manipulation select-none" :class="{ 'overflow-hidden rounded-md': aerial }" @pointermove="onPointerMove" @pointerleave="hovering = false">
 			<div
 				ref="field"
 				data-field
@@ -268,14 +350,29 @@ defineExpose({
 				@focusin="focused = true"
 				@focusout="onFocusOut"
 			>
+				<div v-if="skin === 'map'" class="recon pointer-events-none absolute -inset-[5%] rounded-sm ring-1 ring-default" aria-hidden="true" />
+				<template v-else-if="aerial">
+					<img src="/media/img/aerial.jpg" alt="" class="pointer-events-none absolute -inset-[5%] size-[110%] max-w-none object-cover opacity-90 contrast-125 grayscale" aria-hidden="true">
+					<template v-for="pit in pits" :key="pit.key">
+						<GameCrater
+							v-for="(c, n) in craters(pit.guess)"
+							:key="n"
+							:hit="pit.hit"
+							:seed="pit.seed * 4 + n"
+							class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+							:class="c.big ? (pit.hit ? 'size-[26%]' : 'size-[20%]') : n === 0 && pit.hit ? 'size-[11%]' : 'size-[9%]'"
+							:style="at(pit.guess, c)"
+						/>
+					</template>
+				</template>
 				<div data-glow class="pointer-events-none absolute -inset-[5%] rounded-sm opacity-0 ring-2 ring-primary" />
 				<svg
 					viewBox="0 0 100 100"
 					fill="none"
 					stroke="currentColor"
 					stroke-width="0.4"
-					class="absolute inset-0 size-full overflow-visible text-dimmed"
-					:class="{ 'animate-breathe': disabled && !pending }"
+					class="absolute inset-0 size-full overflow-visible"
+					:class="[aerial ? 'text-white/70 [filter:drop-shadow(0_0_1px_rgb(0_0_0/0.9))]' : 'text-dimmed', { 'animate-breathe': disabled && !pending }]"
 					aria-hidden="true"
 				>
 					<motion.path
@@ -306,7 +403,7 @@ defineExpose({
 					v-for="y in grid"
 					:key="`row-${y}`"
 					class="absolute right-[calc(100%+0.5rem)] -translate-y-1/2 font-mono text-xs transition-colors"
-					:class="guides && cursor.y === y ? 'text-primary' : 'text-dimmed'"
+					:class="guides && cursor.y === y ? 'text-primary' : ink"
 					:style="{ top: `${(5 - y) * 20}%` }"
 					aria-hidden="true"
 				>{{ 'ABCDEF'[y] }}</span>
@@ -314,7 +411,7 @@ defineExpose({
 					v-for="x in grid"
 					:key="`col-${x}`"
 					class="absolute top-[calc(100%+0.35rem)] -translate-x-1/2 font-mono text-xs transition-colors"
-					:class="guides && cursor.x === x ? 'text-primary' : 'text-dimmed'"
+					:class="guides && cursor.x === x ? 'text-primary' : ink"
 					:style="{ left: `${x * 20}%` }"
 					aria-hidden="true"
 				>{{ x + 1 }}</span>
@@ -342,12 +439,56 @@ defineExpose({
 				</button>
 
 				<div
-					v-for="mark in shownMarks"
+					v-for="mark in aerial ? [] : shownMarks"
 					:key="mark.i"
 					class="pointer-events-none absolute size-[12%] -translate-x-1/2 -translate-y-1/2"
 					:style="pos(mark.guess)"
 				>
 					<GameMark :kind="mark.hit ? 'hit' : 'miss'" class="size-full" />
+				</div>
+
+				<!-- The analyst's yellow pencil on the photograph: a hit is ringed and labelled, a miss crossed. -->
+				<div
+					v-for="pit in pits"
+					:key="`note-${pit.key}`"
+					class="pointer-events-none absolute size-[22%] -translate-x-1/2 -translate-y-1/2 text-primary"
+					:style="pos(pit.guess)"
+					aria-hidden="true"
+				>
+					<svg viewBox="0 0 100 100" class="absolute inset-0 size-full overflow-visible drop-shadow-[0_1px_1px_rgb(0_0_0/0.9)]" fill="none" stroke="currentColor" stroke-linecap="round">
+						<template v-if="pit.hit">
+							<motion.path
+								d="M50 6 C78 4 96 24 94 50 C92 78 70 96 46 94 C20 92 4 72 7 46 C10 22 30 7 56 9"
+								stroke-width="2.6"
+								:initial="{ pathLength: 0 }"
+								:animate="{ pathLength: 1 }"
+								:transition="{ duration: 0.6, ease: 'easeInOut' }"
+							/>
+							<motion.path
+								:d="noteSide(pit.guess).right ? 'M10 22 L-14 4' : 'M90 22 L114 4'"
+								stroke-width="2"
+								:initial="{ pathLength: 0 }"
+								:animate="{ pathLength: 1 }"
+								:transition="{ duration: 0.25, delay: 0.55 }"
+							/>
+						</template>
+						<motion.path
+							v-else
+							d="M38 38 L62 62 M62 38 L38 62"
+							stroke-width="2.4"
+							:initial="{ pathLength: 0 }"
+							:animate="{ pathLength: 1 }"
+							:transition="{ duration: 0.35 }"
+						/>
+					</svg>
+					<motion.span
+						v-if="pit.hit"
+						class="absolute font-hand text-xl font-bold whitespace-nowrap [text-shadow:0_1px_2px_rgb(0_0_0/0.9)] max-sm:text-base"
+						:class="[noteSide(pit.guess).right ? 'right-[112%]' : 'left-[112%]', noteSide(pit.guess).below ? 'top-[40%]' : '-top-[18%]']"
+						:initial="{ opacity: 0, x: noteSide(pit.guess).right ? 6 : -6 }"
+						:animate="{ opacity: 1, x: 0 }"
+						:transition="{ duration: 0.3, delay: 0.75 }"
+					>{{ t('board.directHit') }}</motion.span>
 				</div>
 
 				<div v-if="flagAt" :key="`${flagAt.x}-${flagAt.y}`" class="pointer-events-none absolute" :style="pos(flagAt)">
@@ -411,6 +552,52 @@ defineExpose({
 					</svg>
 				</motion.div>
 
+				<template v-if="aerial">
+					<!-- A shell flies away from the gun and shrinks into the distance; bombs fall away from the plane the same way. -->
+					<motion.span
+						v-if="shell"
+						class="pointer-events-none absolute size-[3%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-900 shadow-[0_0_8px_rgb(255_200_120/0.9)]"
+						:style="pos(shell)"
+						:initial="{ y: '900%', scale: 2.4, opacity: 0 }"
+						:animate="{ y: 0, scale: 0.5, opacity: 1 }"
+						:transition="{ duration: 0.55, ease: 'easeIn' }"
+						aria-hidden="true"
+					/>
+					<motion.span
+						v-for="bomb in bombs"
+						:key="bomb.id"
+						class="pointer-events-none absolute h-[4.5%] w-[2.2%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-900 shadow-[0_0_6px_rgb(255_255_255/0.7)] ring-1 ring-white/80"
+						:style="at(bomb.p, bomb.c)"
+						:initial="{ y: '420%', scale: 3, opacity: 0 }"
+						:animate="{ y: 0, scale: 0.6, opacity: 1 }"
+						:transition="{ duration: 1, delay: bomb.delay, ease: 'easeIn' }"
+						aria-hidden="true"
+					/>
+					<motion.span
+						v-for="b in bursts"
+						:key="b.id"
+						class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
+						:class="[b.smoke ? 'smoke size-[34%]' : 'burst', !b.smoke && (b.c.big ? 'size-[26%]' : 'size-[11%]')]"
+						:style="at(b.p, b.c)"
+						:initial="b.smoke ? { scale: 0.4, opacity: 0.9 } : { scale: 0.2, opacity: 1 }"
+						:animate="b.smoke ? { scale: 2.2, opacity: 0, y: '-25%' } : { scale: 1.6, opacity: 0 }"
+						:transition="{ duration: b.smoke ? 2 : 0.7, ease: 'easeOut' }"
+						aria-hidden="true"
+						@animation-complete="bursts = bursts.filter(item => item.id !== b.id)"
+					/>
+					<!-- Periscope: a round field of view with a crosshair. Bombsight: corner brackets and a drift line. -->
+					<div v-if="tool === 'gun'" class="pointer-events-none absolute -inset-[26%] rounded-full shadow-[inset_0_0_24px_rgb(0_0_0/0.85),0_0_0_100vmax_rgb(0_0_0/0.7)] ring-[10px] ring-neutral-950" aria-hidden="true">
+						<div class="absolute inset-x-0 top-1/2 h-px bg-white/30" />
+						<div class="absolute inset-y-0 left-1/2 w-px bg-white/30" />
+					</div>
+					<svg v-else viewBox="0 0 100 100" class="pointer-events-none absolute -inset-[4%] size-[108%] text-white/45" fill="none" stroke="currentColor" stroke-width="0.6" aria-hidden="true">
+						<path d="M0 10V0H10M90 0H100V10M100 90V100H90M10 100H0V90" stroke-width="1" />
+						<path d="M50 0V100" stroke-dasharray="2 3" />
+						<path d="M46 20H54M46 35H54M46 50H54M46 65H54M46 80H54" />
+					</svg>
+					<div data-flash class="pointer-events-none absolute -inset-[30%] bg-white opacity-0" aria-hidden="true" />
+				</template>
+
 				<div data-wipe class="paper pointer-events-none absolute -inset-[8%] origin-left" :style="{ transform: 'scaleX(0)' }" />
 			</div>
 
@@ -421,22 +608,9 @@ defineExpose({
 			</div>
 		</div>
 
-		<div v-if="interactive === 'aim'" class="mt-3 flex flex-col gap-2">
-			<UButton
-				size="xl"
-				block
-				icon="i-lucide-crosshair"
-				:label="pick ? t('board.fireAt', { point: coordinateLabel(pick) }) : t('board.fire')"
-				:disabled="!pick || disabled"
-				:loading="pending"
-				@click="fire"
-			/>
-			<p class="text-xs text-muted">
-				{{ t('board.aimHint') }}
-			</p>
-		</div>
-		<div v-else-if="interactive === 'plant'" class="mt-3 flex items-center gap-4">
-			<div class="dossier flex size-20 shrink-0 items-center justify-center rounded-sm" :aria-label="t('board.tray')" role="img">
+		<!-- One pick marks a point and can still be moved; picking the marked point again confirms it. -->
+		<div v-if="interactive" class="mt-3 flex items-center gap-4">
+			<div v-if="interactive === 'plant'" class="dossier flex size-20 shrink-0 items-center justify-center rounded-sm" :aria-label="t('board.tray')" role="img">
 				<motion.div
 					v-if="!pick"
 					class="w-10 cursor-grab touch-none active:cursor-grabbing"
@@ -452,25 +626,32 @@ defineExpose({
 					<GameFlag :team="flagTeam" />
 				</motion.div>
 			</div>
-			<div class="flex flex-1 flex-col gap-2">
-				<UButton
-					size="xl"
-					block
-					icon="i-lucide-flag"
-					:label="pick ? t('board.plantAt', { point: coordinateLabel(pick) }) : t('board.plant')"
-					:disabled="!pick || disabled"
-					:loading="pending"
-					@click="plant"
-				/>
-				<p class="text-xs text-muted">
-					{{ t('board.plantHint') }}
-				</p>
-			</div>
+			<p class="flex min-h-10 flex-1 items-center gap-2 font-mono text-xs uppercase tracking-widest" :class="pick ? 'text-primary' : 'text-muted'" role="status">
+				<UIcon v-if="pick" :name="pending ? 'i-lucide-loader-circle' : interactive === 'aim' ? 'i-lucide-crosshair' : 'i-lucide-flag'" class="size-4 shrink-0" :class="pending ? 'animate-spin' : 'animate-breathe'" />
+				{{ pick ? t(`board.${interactive}.${pending ? 'sending' : 'confirm'}`, { point: coordinateLabel(pick) }) : t(`board.${interactive}.hint`) }}
+			</p>
 		</div>
 	</div>
 </template>
 
 <style scoped>
+/* Recon map: paper with survey contour lines around two hills. */
+.recon {
+	background-color: var(--ui-bg-elevated);
+	background-image:
+		repeating-radial-gradient(ellipse 60% 45% at 28% 38%, transparent 0 21px, color-mix(in oklab, var(--ui-text) 6%, transparent) 21px 22px),
+		repeating-radial-gradient(ellipse 50% 60% at 76% 72%, transparent 0 17px, color-mix(in oklab, var(--ui-text) 5%, transparent) 17px 18px),
+		var(--grain);
+}
+
+/* A hit burns on: grey-black smoke drifting up off the crater. */
+.smoke {
+	background: radial-gradient(circle, rgb(20 20 20 / 0.85) 0 25%, rgb(70 70 70 / 0.55) 50%, transparent 72%);
+}
+.burst {
+	background: radial-gradient(circle, rgb(255 250 220) 0 15%, rgb(255 170 60 / 0.9) 35%, rgb(120 60 30 / 0.5) 60%, transparent 72%);
+}
+
 /* Y-axis words run bottom-to-top along the left edge. */
 .axis-word {
 	writing-mode: vertical-rl;

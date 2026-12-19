@@ -1,11 +1,16 @@
 {
   "board": {
-    "fire": "Fire",
-    "fireAt": "Fire at {point}",
-    "plant": "Plant flag",
-    "plantAt": "Plant here: {point}",
-    "aimHint": "Arrow keys move. Enter selects, Enter again fires. Esc cancels.",
-    "plantHint": "Drag the flag onto a point, or pick one with the arrow keys and Enter.",
+    "aim": {
+      "hint": "Pick a point to mark it, then pick it again to fire. Arrow keys and Enter work too.",
+      "confirm": "{point} marked. Pick it again to fire, or pick another point.",
+      "sending": "Firing at {point}"
+    },
+    "plant": {
+      "hint": "Drag the flag onto a point or pick one, then pick it again to plant.",
+      "confirm": "Flag at {point}. Pick it again to plant, or pick another point.",
+      "sending": "Planting at {point}"
+    },
+    "directHit": "Direct hit!",
     "tray": "Flag tray",
     "hit": "Hit",
     "state": {

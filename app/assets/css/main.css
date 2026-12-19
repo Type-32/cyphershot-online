@@ -5,6 +5,9 @@
   --font-sans: 'Geist', sans-serif;
   --font-mono: 'Geist Mono', monospace;
   --font-brand: 'Special Elite', 'Courier New', monospace;
+  --font-hand: 'Caveat', cursive;
+  --font-news: 'Old Standard TT', Georgia, serif;
+  --font-masthead: 'UnifrakturMaguntia', 'Old English Text MT', serif;
 }
 
 :root {
@@ -43,6 +46,13 @@ body {
 @utility paper {
   background-color: var(--ui-bg-elevated);
   background-image: var(--grain);
+}
+
+/* Newsprint: aged light paper and dark ink in both themes, like a real front page. */
+@utility newsprint {
+  background-color: oklch(92% 0.025 85);
+  background-image: var(--grain);
+  color: oklch(22% 0.01 60);
 }
 
 /* Dossier card: paper with a folded corner. */

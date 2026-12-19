@@ -14,7 +14,9 @@ test('a refresh restores the exact attempt and freezes only outstanding timers',
 	submit(m, 0, { type: 'clue', clue: 'Ice cube', actionId, round: 1 }, 100, random)
 	expect(m.owedSince).toEqual([null, 100, 10, null])
 	synchronize(m, 200, [false, true, true, true], [])
-	expect(matchView(m, 'g', 'r', 1, [], 1, 200)).toMatchObject({ pause: { showAt: 5200 }, inactiveAt: null })
+	// A paused view still lists what the player may do afterwards, so the client keeps their selection.
+	expect(matchView(m, 'g', 'r', 1, [], 1, 200)).toMatchObject({ pause: { showAt: 5200 }, inactiveAt: null, board: { actions: ['guess', 'abandon-vote'] } })
+	expect(matchView(m, 'g', 'r', 1, [], 0, 200)).toMatchObject({ board: { actions: ['return'] } })
 	expect(() => submit(m, 1, { type: 'guess', point: { x: 0, y: 0 }, actionId, round: 1 }, 300, random)).toThrow('GAME_PAUSED')
 	synchronize(m, 120199, all, [])
 	expect(m.rules.lanes[0].clue).toBe('Ice cube')

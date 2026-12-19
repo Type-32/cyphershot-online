@@ -1,4 +1,5 @@
-// Sounds are synthesised with Web Audio, so there are no clips to license or preload.
+// Most sounds are synthesised with Web Audio. Recorded ones (`samples`) load after the first press and
+// fall back to a synthesised stand-in until they arrive or if they fail.
 type Voice = [wave: OscillatorType | 'noise', from: number, to: number, ms: number, gain: number, delay?: number]
 
 const sounds = {
@@ -16,18 +17,54 @@ const sounds = {
 	alert: [['square', 440, 440, 120, 0.05], ['square', 330, 330, 180, 0.05, 160]],
 } satisfies Record<string, Voice[]>
 
+/** Recorded sounds, CC0; sources in public/media/CREDITS.md. `slots`: a sprite of equal one-shots, one picked at random. */
+const samples = {
+	type: { src: '/media/sfx/typewriter-keys.mp3', slots: 6, stand: 'key' },
+	bell: { src: '/media/sfx/typewriter-bell.mp3', stand: 'round' },
+	carriage: { src: '/media/sfx/typewriter-return.mp3', stand: 'slide' },
+	tear: { src: '/media/sfx/paper-tear.mp3', stand: 'slide' },
+	cannon: { src: '/media/sfx/cannon-fire.mp3', stand: 'shot' },
+	impact: { src: '/media/sfx/shell-impact.mp3', stand: 'hit' },
+	bombs: { src: '/media/sfx/bomb-impacts.mp3', slots: 2, stand: 'hit' },
+	teletype: { src: '/media/sfx/teletype.mp3', stand: 'key' },
+} satisfies Record<string, { src: string, slots?: number, stand: keyof typeof sounds }>
+
 const vibrations: Partial<Record<Sound, number[]>> = {
 	press: [8], stamp: [30], lock: [15], shot: [20], hit: [40, 40, 90], miss: [25], alert: [60, 50, 60], win: [30, 40, 30, 40, 120],
+	cannon: [120], impact: [60], bombs: [30, 30, 30],
 }
 
-export type Sound = keyof typeof sounds
+export type Sound = keyof typeof sounds | keyof typeof samples
 
 let context: AudioContext | undefined
 let noise: AudioBuffer | undefined
+const buffers = new Map<string, AudioBuffer>()
+
+function audio() {
+	if (!context) {
+		const ctx = context = new AudioContext()
+		for (const [name, { src }] of Object.entries(samples)) {
+			fetch(src).then(response => response.arrayBuffer()).then(data => ctx.decodeAudioData(data)).then(buffer => buffers.set(name, buffer), () => {})
+		}
+	}
+	if (context.state === 'suspended') void context.resume()
+	return context
+}
+
+function playSample(name: keyof typeof samples) {
+	const sample: { slots?: number, stand: keyof typeof sounds } = samples[name]
+	const buffer = buffers.get(name)
+	if (!buffer) return play(sounds[sample.stand])
+	const source = audio().createBufferSource()
+	source.buffer = buffer
+	source.connect(context!.destination)
+	if (!sample.slots) return source.start()
+	const slot = buffer.duration / sample.slots
+	source.start(0, Math.floor(Math.random() * sample.slots) * slot, slot)
+}
 
 function play(voices: Voice[]) {
-	context ??= new AudioContext()
-	if (context.state === 'suspended') void context.resume()
+	context = audio()
 	const now = context.currentTime
 	for (const [wave, from, to, ms, gain, delay = 0] of voices) {
 		const start = now + delay / 1000
@@ -79,16 +116,41 @@ export function useFeedback() {
 	const { vibrate, isSupported } = useVibrate()
 	return (name: Sound) => {
 		if (import.meta.server) return
-		if (settings.value.sound) play(sounds[name])
+		if (settings.value.sound) {
+			if (name in samples) playSample(name as keyof typeof samples)
+			else play(sounds[name as keyof typeof sounds])
+		}
 		const pattern = vibrations[name]
 		if (pattern && settings.value.vibration && isSupported.value) vibrate(pattern)
 	}
 }
 
-// Browsers keep audio suspended until a gesture; unlock it on the first press anywhere.
+/**
+ * A steady tone held for `ms`, with 5 ms ramps so it does not click: a telegraph key at 640 Hz, or,
+ * gliding from `from` down to `to`, a falling bomb's whistle.
+ */
+export function useTone() {
+	const settings = useFeedbackSettings()
+	return (ms: number, from = 640, to = from, gain = 0.09) => {
+		if (import.meta.server || !settings.value.sound) return
+		const ctx = audio()
+		const start = ctx.currentTime
+		const end = start + Math.max(ms, 15) / 1000
+		const amp = ctx.createGain()
+		amp.gain.setValueAtTime(0, start)
+		amp.gain.linearRampToValueAtTime(gain, start + 0.005)
+		amp.gain.setValueAtTime(gain, end - 0.005)
+		amp.gain.linearRampToValueAtTime(0, end)
+		const osc = ctx.createOscillator()
+		osc.frequency.setValueAtTime(from, start)
+		osc.frequency.exponentialRampToValueAtTime(to, end)
+		osc.connect(amp).connect(ctx.destination)
+		osc.start(start)
+		osc.stop(end)
+	}
+}
+
+// Browsers keep audio suspended until a gesture; unlock it (and fetch the recordings) on the first press anywhere.
 if (import.meta.client) {
-	addEventListener('pointerdown', () => {
-		context ??= new AudioContext()
-		void context.resume()
-	}, { once: true, capture: true })
+	addEventListener('pointerdown', () => void audio(), { once: true, capture: true })
 }

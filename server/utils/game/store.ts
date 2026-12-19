@@ -1,11 +1,10 @@
 import { createHash, randomInt } from 'node:crypto'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
-import { game, gamePlayer, receipt, room, roomMember, user } from '../../db/schema'
+import { activeSession, game, gamePlayer, receipt, room, roomMember, user } from '../../db/schema'
 import { GameError } from '../../../shared/errors'
 import { seatCount } from '../../../shared/game'
 import type { MatchCommand, Player, RoomCommand, RoomView } from '../../../shared/rooms'
 import type { Db, Tx } from '../api'
-import { isOnline } from '../live'
 import { matchView, startMatch, submit, synchronize } from './match'
 
 export type Notice = { users: string[], type: 'room.updated' | 'game.updated' | 'presence', id: string, revision: number }
@@ -18,8 +17,16 @@ type Target = { roomId: string } | { gameId: string } | { memberId: string }
 type Write = PromiseLike<unknown>
 type Loaded = { r: Room, g: Game | undefined, members: Member[], players: (Player & { gameId: string })[], prior: typeof receipt.$inferSelect | undefined }
 
-/** Every query a room or match needs, sent together. Locking takes the room row first; the rest run after it. */
-async function load(q: Tx | Db, target: Target, lock: boolean, receiptOf?: { userId: string, actionId: string }): Promise<Loaded | undefined> {
+/** A player is present while their session is live and was heard from in the last 15 seconds. */
+export function isOnline(seen: Date | null, expires: Date | null, now: number) {
+	return !!seen && !!expires && seen.getTime() > now - 15_000 && expires.getTime() > now
+}
+
+/**
+ * Every query a room or match needs, sent together. Locking takes the room row first; the rest run after it.
+ * `self` is the player making the request: present by definition, while their heartbeat is written alongside.
+ */
+async function load(q: Tx | Db, target: Target, lock: boolean, self?: string, actionId?: string): Promise<Loaded | undefined> {
 	const ids = 'roomId' in target ? [target.roomId]
 		: 'gameId' in target ? q.select({ id: game.roomId }).from(game).where(eq(game.id, target.gameId))
 		: q.select({ id: roomMember.roomId }).from(roomMember).where(eq(roomMember.userId, target.memberId))
@@ -29,19 +36,19 @@ async function load(q: Tx | Db, target: Target, lock: boolean, receiptOf?: { use
 		lock ? roomQuery.for('update', { of: room }) : roomQuery,
 		q.select({
 			userId: user.id, username: user.username, seat: roomMember.seat, ready: roomMember.ready,
-			banned: user.banned, banExpires: user.banExpires,
-		}).from(roomMember).innerJoin(user, eq(roomMember.userId, user.id))
+			banned: user.banned, banExpires: user.banExpires, seen: activeSession.seenAt, expires: activeSession.expiresAt,
+		}).from(roomMember).innerJoin(user, eq(roomMember.userId, user.id)).leftJoin(activeSession, eq(activeSession.userId, user.id))
 			.where(inArray(roomMember.roomId, ids)).orderBy(asc(roomMember.joinedAt), asc(roomMember.userId)),
 		q.select({ userId: user.id, username: user.username, seat: gamePlayer.seat, gameId: gamePlayer.gameId })
 			.from(gamePlayer).innerJoin(user, eq(user.id, gamePlayer.userId)).where(inArray(gamePlayer.gameId, gameIds)).orderBy(gamePlayer.seat),
 		'gameId' in target ? q.select().from(game).where(eq(game.id, target.gameId)) : [],
-		receiptOf ? q.select().from(receipt).where(and(eq(receipt.userId, receiptOf.userId), eq(receipt.actionId, receiptOf.actionId))) : [],
+		self && actionId ? q.select().from(receipt).where(and(eq(receipt.userId, self), eq(receipt.actionId, actionId))) : [],
 	])
 	const row = rows[0]
 	if (!row) return
 	const now = Date.now()
-	const members = roster.map(({ banned, banExpires, ...member }) => ({
-		...member, banned: banned && (!banExpires || banExpires.getTime() > now), online: isOnline(member.userId, now),
+	const members = roster.map(({ banned, banExpires, seen, expires, ...member }) => ({
+		...member, banned: banned && (!banExpires || banExpires.getTime() > now), online: member.userId === self || isOnline(seen, expires, now),
 	}))
 	return { r: row.r, g: requested[0] ?? row.g ?? undefined, members, players, prior: prior[0] }
 }
@@ -80,7 +87,7 @@ function roomView(l: Loaded, userId: string, now: number): RoomView {
  */
 export async function peek(q: Db, userId: string, req: PlayRequest) {
 	const target: Target = req.resource === 'games' ? { gameId: req.id } : req.id ? { roomId: req.id } : { memberId: userId }
-	const l = await load(q, target, false)
+	const l = await load(q, target, false, userId)
 	const now = Date.now()
 	if (!l) {
 		if (req.resource === 'games') throw new GameError('GAME_NOT_FOUND')
@@ -237,7 +244,7 @@ export async function dispatch(tx: Tx, userId: string, req: PlayRequest, notices
 			target = { roomId: found.id }
 		}
 	}
-	const l = await load(tx, target, true, cmd && !prior ? { userId, actionId: cmd.actionId } : undefined)
+	const l = await load(tx, target, true, userId, prior ? undefined : cmd?.actionId)
 	prior ??= l?.prior
 	if (prior && prior.fingerprint !== fingerprint) throw new GameError('STALE_ACTION')
 	const now = Date.now()
@@ -276,6 +283,6 @@ export async function dispatch(tx: Tx, userId: string, req: PlayRequest, notices
 		return match
 	}
 	// A changed lobby is read back in the same round trip as its writes, which run first.
-	const [, fresh] = await Promise.all([Promise.all(writes), writes.length ? load(tx, { roomId: l.r.id }, false) : l])
+	const [, fresh] = await Promise.all([Promise.all(writes), writes.length ? load(tx, { roomId: l.r.id }, false, userId) : l])
 	return roomView(fresh ?? l, userId, now)
 }

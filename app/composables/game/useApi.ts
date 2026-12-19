@@ -80,7 +80,8 @@ export function useCommand<T>(path: MaybeRefOrGetter<string>, predict?: (body: o
 			return result
 		} catch (error) {
 			code.value = errorCode(error)
-			if (!retryable[code.value]) last = undefined
+			// Kept for a resend: the server may not have answered, or refused only because the match is paused.
+			if (!retryable[code.value] && code.value !== 'GAME_PAUSED') last = undefined
 		}
 	}
 
@@ -89,6 +90,8 @@ export function useCommand<T>(path: MaybeRefOrGetter<string>, predict?: (body: o
 		code,
 		/** True when the last failure may still have been applied: offer a manual retry with the same action. */
 		canRetry: computed(() => !!code.value && !!retryable[code.value]),
+		/** Refused only because the match is paused: `resendOnResume` sends it again once play continues. */
+		held: computed(() => code.value === 'GAME_PAUSED'),
 		run: (body: object = {}) => send(last = { ...body, actionId: crypto.randomUUID() }),
 		retry: () => last ? send(last) : Promise.resolve(undefined),
 	}

@@ -50,6 +50,7 @@ export const activeSession = pgTable("active_session", {
 	id: uuid().notNull().unique(),
 	expiresAt: timestamp({ withTimezone: true }).notNull(),
 	controllerId: uuid(),
+	seenAt: timestamp({ withTimezone: true }),
 })
 
 export const room = pgTable("room", {

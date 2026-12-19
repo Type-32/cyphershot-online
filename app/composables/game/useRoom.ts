@@ -133,10 +133,9 @@ function createRoom(code: MaybeRefOrGetter<string>) {
 		},
 	})
 
-	// Polling keeps presence and state alive whenever the socket is down.
-	useIntervalFn(() => {
-		if (socket.status.value !== 'OPEN') void refresh()
-	}, 5000)
+	// Polling is the baseline for state and presence: several server instances answer for one room, and a
+	// socket only hears about commands that its own instance ran. Socket notices just make it faster.
+	useIntervalFn(() => void refresh(), () => room.value?.status === 'playing' ? 2000 : 5000)
 
 	/** (Re)open the socket for the current controller, e.g. after "Play here". */
 	async function connect() {
@@ -167,6 +166,13 @@ export function useRoom(code: MaybeRefOrGetter<string>) {
 	const context = createRoom(code)
 	provide(key, context)
 	return context
+}
+
+/** Sends a command that was refused because the match was paused again, on the first view that is not paused. */
+export function resendOnResume(game: Ref<MatchView | null>, command: { held: Ref<boolean> }, resend: () => void) {
+	watch(game, (view) => {
+		if (command.held.value && view && !('pause' in view && view.pause)) resend()
+	})
 }
 
 export function useRoomContext() {

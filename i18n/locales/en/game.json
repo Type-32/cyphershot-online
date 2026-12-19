@@ -32,8 +32,28 @@
       "intel": "Intel",
       "clue": "Your target",
       "guess": "Guess",
-      "plantHint": "Your flag was hit. Plant a new one: drag it, click a point, or use the arrow keys and Enter.",
+      "plantHint": "Your flag was hit. Plant a new one.",
       "locked": "Shot locked at {coordinate}. Waiting for your partner."
+    },
+    "station": {
+      "gun": {
+        "name": "Gun battery",
+        "open": "Look through the periscope"
+      },
+      "bomber": {
+        "name": "Bomber crew",
+        "open": "Take the bombsight"
+      },
+      "awaiting": "Awaiting signal…",
+      "sealed": "Signal in · sealed until you transmit",
+      "receiving": "Receiving · click to skip",
+      "clue": "Clue",
+      "close": "Back to the station"
+    },
+    "desk": {
+      "paper": "The Evening Courier",
+      "notice": "Censored · do not send",
+      "skip": "Transmitting · click to skip"
     },
     "clue": {
       "title": "Clue",
@@ -43,13 +63,14 @@
       "scaleWords": "Scale words you cannot use",
       "count": "no words | 1 of 3 words | {count} of 3 words",
       "rules": "Remove the struck words: no scale words, no numbers, no single letters A–F.",
-      "send": "Send",
+      "send": "Transmit",
       "sending": "Sending clue",
       "sent": "Sent",
       "sealed": "Sealed",
       "idle": "Waiting for the next round",
       "from": "Clue from {name}",
       "partner": "Your partner's clue",
+      "arrived": "Your partner's clue is in. Send yours to open it.",
       "awaiting": "Awaiting clue…"
     },
     "record": {
@@ -57,7 +78,13 @@
       "open": "Record ({count})",
       "empty": "No shots yet.",
       "round": "R{round}",
-      "hidden": "— hidden —"
+      "hidden": "— hidden —",
+      "mine": "Your guesses",
+      "theirs": "{name}'s guesses",
+      "team": "{team} · {name}",
+      "yourTeam": "your team",
+      "cluesBy": "clues by {name}",
+      "yourClues": "your clues"
     },
     "result": {
       "hit": "Hit",
@@ -72,6 +99,39 @@
       "ranks": ["Rookie", "Field Agent", "Operative", "Handler", "Spymaster", "Legend"],
       "lobby": "Back to lobby"
     },
+    "paper": {
+      "edition": "Late edition",
+      "price": "One penny",
+      "and": " and ",
+      "byline": "From our special correspondent",
+      "round": "Round {round}",
+      "tally": "Final tally",
+      "citation": "Citation",
+      "headline": {
+        "perfect": "Every target destroyed",
+        "strong": "Decisive blows struck",
+        "fair": "Agents find their mark",
+        "poor": "Operation lost in the fog",
+        "win": "{team} network carries the day",
+        "draw": "Deadlock on every front",
+        "aborted": "Operation called off"
+      },
+      "deck": {
+        "coop": "Agents {agents} find {score} of six targets",
+        "classic": "Red {red}, Blue {blue} after {rounds} rounds of covert exchange"
+      },
+      "caption": {
+        "crowd": "Crowds fill the streets as word of the operation spreads.",
+        "bombers": "The squadron turns for home, its work done.",
+        "aerial": "Reconnaissance photograph of the target area."
+      },
+      "shot": {
+        "hit": "Acting on the dispatch “{clue}”, {name} struck {coordinate}: a direct hit.",
+        "miss": "{name}, guided by “{clue}”, came down at {coordinate} and found nothing.",
+        "hitPlain": "{name} struck {coordinate}: a direct hit.",
+        "missPlain": "{name} came down at {coordinate} and found nothing."
+      }
+    },
     "pause": {
       "title": "Signal lost",
       "waiting": "Waiting for {names}",
@@ -82,7 +142,8 @@
       "stillThere": "Still there?",
       "stillThereHint": "The match is paused until you come back.",
       "back": "I'm back",
-      "backOnline": "Back online"
+      "backOnline": "Back online",
+      "held": "Match paused. This is sent as soon as it resumes."
     },
     "inactive": {
       "warning": "Your move · {time} left"

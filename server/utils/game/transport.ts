@@ -4,14 +4,14 @@ import { z } from 'zod'
 import { GameError } from '../../../shared/errors'
 import { matchCommand, roomCommand } from '../../../shared/rooms'
 import { rateLimit } from '../api'
-import { claimControl, identity, readSession } from '../core/useServerAuth'
-import { publish, revoke, touch, type Controller } from '../live'
+import { claimControl, identity, readSession, touch } from '../core/useServerAuth'
+import { publish, revoke, type Controller } from '../live'
 import { ensureRecovered } from './clock'
 import { dispatch, peek, type Notice, type PlayRequest } from './store'
 
-/** Session and control check: one lock-free query, no writes. */
+/** Lock-free session and control check, sent together with the presence write: one round trip. */
 export async function heartbeat(controller: Controller) {
-	const { session } = await readSession(controller)
+	const [{ session }] = await Promise.all([readSession(controller), touch(controller)])
 	if (session.controllerId !== controller.controllerId) throw new GameError('CONTROLLER_REVOKED')
 }
 
@@ -38,8 +38,6 @@ async function execute(event: RequestEvent, request: PlayRequest) {
 	const controllerId = event.req.headers.get('X-Controller-ID')
 	if (!controllerId) throw new GameError('CONTROLLER_REVOKED')
 	await ensureRecovered()
-	// The sealed cookie names the player; presence is recorded before the reads that depend on it.
-	touch(auth.userId)
 	const checked = heartbeat({ ...auth, controllerId })
 	if (!request.command) {
 		const seen = peek(db, auth.userId, request)
@@ -55,7 +53,6 @@ async function execute(event: RequestEvent, request: PlayRequest) {
 export async function start(event: RequestEvent) {
 	const auth = await identity(event)
 	await ensureRecovered()
-	touch(auth.userId)
 	const controllerId = crypto.randomUUID()
 	const request: PlayRequest = { resource: 'rooms' }
 	const seen = peek(db, auth.userId, request)
