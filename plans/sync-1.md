@@ -1,6 +1,6 @@
 # Sync 1: false disconnects, lost input and the record card
 
-Status: steps 0 to 2 and 4 are built and checked on two local server instances (§3); not yet deployed. Step 3 is a Vercel project setting.
+Status: steps 0 to 2 and 4 are built, checked on two local server instances (§3), and merged into `main`; migration 0003 is applied. Step 3 is a Vercel project setting.
 
 ## 1. Causes
 
@@ -23,9 +23,9 @@ Not verified: that the two players' sockets did land on different instances in p
 
 ## 2. Changes
 
-### Step 0. Ship the shared presence fix (written, uncommitted)
+### Step 0. Ship the shared presence fix
 
-Presence back in `active_session.seenAt`, written together with the session check; a new instance skips outage recovery while another one is serving. Fixes A and B. Do not deploy it before step 1: F is still in it.
+Presence back in `active_session.seenAt`, written together with the session check; a new instance skips outage recovery while another one is serving. Fixes A and B. Ships together with step 1, which closes F.
 
 Order on release: `bunx nuxt db migrate` first (0003 only adds a column, which the old build ignores), then deploy.
 
