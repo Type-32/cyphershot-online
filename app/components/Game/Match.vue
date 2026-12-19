@@ -431,6 +431,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 										:caption="mode === 'coop' || visible.length === specs.length"
 										:skin="spec.lane === role.clue ? 'map' : spec.key === 'aim' && tool ? 'aerial' : undefined"
 										:tool="tool ?? undefined"
+										:scars="spec.key === 'aim' && tool ? board.history.filter(s => s.lane === spec.lane) : undefined"
 										@fire="(point: Point) => fire(guess.run({ round: round(), point }), point)"
 										@plant="(point: Point) => place(plant.run({ round: round(), point }))"
 									/>

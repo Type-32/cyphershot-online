@@ -26,7 +26,9 @@ const props = withDefaults(defineProps<{
 	skin?: 'map' | 'aerial'
 	/** With `aerial`: the weapon whose sight frames the photograph and whose shots land on it. */
 	tool?: Tool
-}>(), { target: null, interactive: null, disabled: false, pending: false, beat: null, caption: true, tool: 'gun' })
+	/** With `aerial`: every shot fired on this board this match. Their craters stay on the photograph. */
+	scars?: readonly Shot[]
+}>(), { target: null, interactive: null, disabled: false, pending: false, beat: null, caption: true, tool: 'gun', scars: () => [] })
 
 const emit = defineEmits<{ fire: [point: Point], plant: [point: Point] }>()
 
@@ -80,19 +82,37 @@ function craters(p: Point): Crater[] {
 }
 const at = (p: Point, c: Crater) => ({ left: `calc(${p.x * 20}% + ${c.dx}%)`, top: `calc(${(5 - p.y) * 20}% + ${c.dy}%)` })
 let nextFx = 0
-const bursts = ref<{ id: number, p: Point, c: Crater }[]>([])
+const bursts = ref<{ id: number, p: Point, c: Crater, smoke?: boolean }[]>([])
 const bombs = ref<{ id: number, p: Point, c: Crater, delay: number }[]>([])
 const shell = ref<Point | null>(null)
 const aerial = computed(() => props.skin === 'aerial')
 /** Grid labels: dim on paper, bright with a shadow on the photograph. */
 const ink = computed(() => aerial.value ? 'text-white/85 [text-shadow:0_0_3px_rgb(0_0_0)]' : 'text-dimmed')
 
-function burst(p: Point, c: Crater) {
-	bursts.value = [...bursts.value, { id: nextFx++, p, c }]
+function burst(p: Point, c: Crater, smoke = false) {
+	bursts.value = [...bursts.value, { id: nextFx++, p, c, smoke }]
 }
 
-/** The weapon's own delivery, before the mark lands: about a second. */
-async function strike(guess: Point) {
+/**
+ * Craters on the photograph: every earlier shot of the match, then the ones landing in this reveal.
+ * Keyed and shaped by point and repeat count, so a crater stays the same element (and its pencil note is
+ * not drawn again) when the reveal's shot joins the history.
+ */
+const pits = computed(() => {
+	if (!aerial.value) return []
+	const seen = new Map<string, number>()
+	return [...props.scars, ...ghosts.value].map(({ guess, hit }) => {
+		const point = `${guess.x},${guess.y}`
+		const repeat = seen.get(point) ?? 0
+		seen.set(point, repeat + 1)
+		return { key: `${point}#${repeat}`, guess, hit, seed: guess.x * 7 + guess.y * 13 + repeat * 31 }
+	})
+})
+/** Where the pencil note goes: away from the nearest edge. */
+const noteSide = (p: Point) => ({ right: p.x >= 4, below: p.y >= 4 })
+
+/** The weapon's own delivery, before the mark lands: about a second. A hit burns on in smoke. */
+async function strike(guess: Point, hit: boolean) {
 	if (props.tool === 'gun') {
 		feedback('cannon')
 		fx('[data-flash]', { opacity: [0, 0.85, 0] }, { duration: 0.18 })
@@ -103,6 +123,7 @@ async function strike(guess: Point) {
 		shell.value = null
 		feedback('impact')
 		burst(guess, craters(guess)[0]!)
+		if (hit) burst(guess, craters(guess)[0]!, true)
 		await promiseTimeout(250)
 		return
 	}
@@ -116,6 +137,7 @@ async function strike(guess: Point) {
 			if (i % 2 === 0) feedback('bombs')
 		}, i * 110)
 	}
+	if (hit) setTimeout(() => burst(guess, { dx: 0, dy: 0, big: true }, true), 200)
 	await promiseTimeout(350)
 }
 
@@ -236,7 +258,7 @@ function onDragEnd(event: PointerEvent) {
 async function shotLanded({ guess, hit }: Shot) {
 	if (props.perspective === 'attack') {
 		cursor.value = guess
-		if (aerial.value && !calm.value) await strike(guess)
+		if (aerial.value && !calm.value) await strike(guess, hit)
 		if (hit && !calm.value) await promiseTimeout(beat.freeze)
 		ghosts.value = [...ghosts.value, { guess, hit }]
 		feedback(hit ? 'hit' : 'miss')
@@ -245,7 +267,8 @@ async function shotLanded({ guess, hit }: Shot) {
 			return
 		}
 		shock.value = guess
-		stamp.value = true
+		// On the photograph the crater and the pencil note say it; elsewhere the stamp does.
+		stamp.value = !aerial.value
 		if (!calm.value) fx('[data-field]', { x: [0, -6, 5, -3, 0] }, { duration: draw })
 		return
 	}
@@ -330,14 +353,17 @@ defineExpose({
 				<div v-if="skin === 'map'" class="recon pointer-events-none absolute -inset-[5%] rounded-sm ring-1 ring-default" aria-hidden="true" />
 				<template v-else-if="aerial">
 					<img src="/media/img/aerial.jpg" alt="" class="pointer-events-none absolute -inset-[5%] size-[110%] max-w-none object-cover opacity-90 contrast-125 grayscale" aria-hidden="true">
-					<div
-						v-for="mark in shownMarks"
-						:key="`craters-${mark.i}`"
-						class="pointer-events-none"
-						aria-hidden="true"
-					>
-						<span v-for="(c, n) in craters(mark.guess)" :key="n" class="crater absolute -translate-x-1/2 -translate-y-1/2 rounded-full" :class="c.big ? 'size-[13%]' : 'size-[6%]'" :style="at(mark.guess, c)" />
-					</div>
+					<template v-for="pit in pits" :key="pit.key">
+						<GameCrater
+							v-for="(c, n) in craters(pit.guess)"
+							:key="n"
+							:hit="pit.hit"
+							:seed="pit.seed * 4 + n"
+							class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+							:class="c.big ? (pit.hit ? 'size-[26%]' : 'size-[20%]') : n === 0 && pit.hit ? 'size-[11%]' : 'size-[9%]'"
+							:style="at(pit.guess, c)"
+						/>
+					</template>
 				</template>
 				<div data-glow class="pointer-events-none absolute -inset-[5%] rounded-sm opacity-0 ring-2 ring-primary" />
 				<svg
@@ -413,13 +439,56 @@ defineExpose({
 				</button>
 
 				<div
-					v-for="mark in shownMarks"
+					v-for="mark in aerial ? [] : shownMarks"
 					:key="mark.i"
 					class="pointer-events-none absolute size-[12%] -translate-x-1/2 -translate-y-1/2"
-					:class="{ 'drop-shadow-[0_3px_3px_rgb(0_0_0/0.85)]': aerial }"
 					:style="pos(mark.guess)"
 				>
 					<GameMark :kind="mark.hit ? 'hit' : 'miss'" class="size-full" />
+				</div>
+
+				<!-- The analyst's yellow pencil on the photograph: a hit is ringed and labelled, a miss crossed. -->
+				<div
+					v-for="pit in pits"
+					:key="`note-${pit.key}`"
+					class="pointer-events-none absolute size-[22%] -translate-x-1/2 -translate-y-1/2 text-primary"
+					:style="pos(pit.guess)"
+					aria-hidden="true"
+				>
+					<svg viewBox="0 0 100 100" class="absolute inset-0 size-full overflow-visible drop-shadow-[0_1px_1px_rgb(0_0_0/0.9)]" fill="none" stroke="currentColor" stroke-linecap="round">
+						<template v-if="pit.hit">
+							<motion.path
+								d="M50 6 C78 4 96 24 94 50 C92 78 70 96 46 94 C20 92 4 72 7 46 C10 22 30 7 56 9"
+								stroke-width="2.6"
+								:initial="{ pathLength: 0 }"
+								:animate="{ pathLength: 1 }"
+								:transition="{ duration: 0.6, ease: 'easeInOut' }"
+							/>
+							<motion.path
+								:d="noteSide(pit.guess).right ? 'M10 22 L-14 4' : 'M90 22 L114 4'"
+								stroke-width="2"
+								:initial="{ pathLength: 0 }"
+								:animate="{ pathLength: 1 }"
+								:transition="{ duration: 0.25, delay: 0.55 }"
+							/>
+						</template>
+						<motion.path
+							v-else
+							d="M38 38 L62 62 M62 38 L38 62"
+							stroke-width="2.4"
+							:initial="{ pathLength: 0 }"
+							:animate="{ pathLength: 1 }"
+							:transition="{ duration: 0.35 }"
+						/>
+					</svg>
+					<motion.span
+						v-if="pit.hit"
+						class="absolute font-hand text-xl font-bold whitespace-nowrap [text-shadow:0_1px_2px_rgb(0_0_0/0.9)] max-sm:text-base"
+						:class="[noteSide(pit.guess).right ? 'right-[112%]' : 'left-[112%]', noteSide(pit.guess).below ? 'top-[40%]' : '-top-[18%]']"
+						:initial="{ opacity: 0, x: noteSide(pit.guess).right ? 6 : -6 }"
+						:animate="{ opacity: 1, x: 0 }"
+						:transition="{ duration: 0.3, delay: 0.75 }"
+					>{{ t('board.directHit') }}</motion.span>
 				</div>
 
 				<div v-if="flagAt" :key="`${flagAt.x}-${flagAt.y}`" class="pointer-events-none absolute" :style="pos(flagAt)">
@@ -507,12 +576,12 @@ defineExpose({
 					<motion.span
 						v-for="b in bursts"
 						:key="b.id"
-						class="burst pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
-						:class="b.c.big ? 'size-[26%]' : 'size-[11%]'"
+						class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full"
+						:class="[b.smoke ? 'smoke size-[34%]' : 'burst', !b.smoke && (b.c.big ? 'size-[26%]' : 'size-[11%]')]"
 						:style="at(b.p, b.c)"
-						:initial="{ scale: 0.2, opacity: 1 }"
-						:animate="{ scale: 1.6, opacity: 0 }"
-						:transition="{ duration: 0.7, ease: 'easeOut' }"
+						:initial="b.smoke ? { scale: 0.4, opacity: 0.9 } : { scale: 0.2, opacity: 1 }"
+						:animate="b.smoke ? { scale: 2.2, opacity: 0, y: '-25%' } : { scale: 1.6, opacity: 0 }"
+						:transition="{ duration: b.smoke ? 2 : 0.7, ease: 'easeOut' }"
 						aria-hidden="true"
 						@animation-complete="bursts = bursts.filter(item => item.id !== b.id)"
 					/>
@@ -575,9 +644,9 @@ defineExpose({
 		var(--grain);
 }
 
-/* A shell or bomb crater on the photograph: dark pit, pale thrown-up rim. */
-.crater {
-	background: radial-gradient(circle, rgb(0 0 0 / 0.8) 0 30%, rgb(30 25 20 / 0.6) 42%, rgb(255 255 255 / 0.35) 55%, transparent 70%);
+/* A hit burns on: grey-black smoke drifting up off the crater. */
+.smoke {
+	background: radial-gradient(circle, rgb(20 20 20 / 0.85) 0 25%, rgb(70 70 70 / 0.55) 50%, transparent 72%);
 }
 .burst {
 	background: radial-gradient(circle, rgb(255 250 220) 0 15%, rgb(255 170 60 / 0.9) 35%, rgb(120 60 30 / 0.5) 60%, transparent 72%);

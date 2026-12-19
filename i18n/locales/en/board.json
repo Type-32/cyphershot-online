@@ -10,6 +10,7 @@
       "confirm": "Flag at {point}. Pick it again to plant, or pick another point.",
       "sending": "Planting at {point}"
     },
+    "directHit": "Direct hit!",
     "tray": "Flag tray",
     "hit": "Hit",
     "state": {
