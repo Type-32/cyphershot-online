@@ -78,14 +78,15 @@ onMounted(() => lobby.value?.$el?.focus())
 			<p class="text-center font-news text-xs font-bold uppercase tracking-widest">{{ t('game.paper.tally') }}</p>
 			<div class="mt-2 flex justify-center gap-6 sm:flex-col sm:items-center sm:gap-3">
 				<div v-for="item in teams" :key="item.team" :data-team="item.team" class="flex flex-col items-center gap-1">
-					<span class="font-brand text-xs uppercase tracking-[0.2em] text-(--team)">{{ t(`teams.${item.team}`) }}</span>
+					<!-- Classic teams keep their colour; Co-op's amber is too faint on newsprint. -->
+					<span class="font-brand text-xs uppercase tracking-[0.2em]" :class="{ 'text-(--team)': item.team !== 'coop' }">{{ t(`teams.${item.team}`) }}</span>
 					<span class="font-news text-5xl font-bold tabular-nums">{{ item.score }}</span>
 					<GameScorePips :filled="item.score" :total="item.total" :label="t('game.hud.pips', { filled: item.score, total: item.total })" />
 				</div>
 			</div>
 			<div v-if="outcome === 'coop'" class="mt-4 flex flex-col items-center gap-1 text-center">
 				<p class="font-news text-xs uppercase tracking-widest">{{ t('game.paper.citation') }}</p>
-				<FxStamp :label="t(`game.results.ranks.${Math.max(0, coopScore - 1)}`)" color="primary" :tilt="6" />
+				<FxStamp :label="t(`game.results.ranks.${Math.max(0, coopScore - 1)}`)" color="ink" :tilt="6" />
 			</div>
 		</template>
 

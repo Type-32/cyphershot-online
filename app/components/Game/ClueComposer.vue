@@ -137,7 +137,7 @@ defineExpose({ focus })
 			@submit.prevent="send"
 		>
 			<!-- Newspaper clipping: the censor's list of words that may not be sent. -->
-			<div class="paper -rotate-1 px-3 py-2 text-highlighted shadow-md ring-1 ring-default" :aria-label="t('game.clue.scaleWords')" role="group">
+			<div class="newsprint -rotate-1 px-3 py-2 shadow-md ring-1 ring-black/15" :aria-label="t('game.clue.scaleWords')" role="group">
 				<p class="border-b-2 border-double border-current pb-0.5 text-center font-masthead text-xl leading-none" aria-hidden="true">{{ t('game.desk.paper') }}</p>
 				<p class="mt-1 text-center font-news text-[0.65rem] font-bold uppercase tracking-widest">{{ t('game.desk.notice') }}</p>
 				<p class="mt-1 flex flex-wrap justify-center gap-x-2 gap-y-0.5 font-news text-sm">

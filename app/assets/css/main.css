@@ -48,6 +48,13 @@ body {
   background-image: var(--grain);
 }
 
+/* Newsprint: aged light paper and dark ink in both themes, like a real front page. */
+@utility newsprint {
+  background-color: oklch(92% 0.025 85);
+  background-image: var(--grain);
+  color: oklch(22% 0.01 60);
+}
+
 /* Dossier card: paper with a folded corner. */
 @utility dossier {
   position: relative;

@@ -25,7 +25,7 @@ onMounted(() => setTimeout(() => feedback(props.brief ? 'stamp' : 'win'), calm.v
 
 <template>
 	<motion.article
-		class="paper mx-auto w-full max-w-2xl p-4 text-highlighted shadow-2xl ring-1 ring-default sm:p-6"
+		class="newsprint mx-auto w-full max-w-2xl p-4 shadow-2xl ring-1 ring-black/15 sm:p-6"
 		:class="brief ? 'max-w-md' : ''"
 		:initial="calm ? { opacity: 0 } : { rotate: -540, scale: 0.08, opacity: 0 }"
 		:animate="calm ? { opacity: 1 } : { rotate: -1.5, scale: 1, opacity: 1 }"

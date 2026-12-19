@@ -3,7 +3,8 @@ import { motion } from 'motion-v'
 
 const props = withDefaults(defineProps<{
 	label: string
-	color?: 'primary' | 'error' | 'success' | 'neutral' | 'team'
+	/** `ink`: the surrounding text colour, e.g. a newspaper's own ink. */
+	color?: 'primary' | 'error' | 'success' | 'neutral' | 'team' | 'ink'
 	tilt?: number
 	silent?: boolean
 }>(), { color: 'primary', tilt: -8, silent: false })
@@ -14,6 +15,7 @@ const ink = {
 	success: 'text-success',
 	neutral: 'text-muted',
 	team: 'text-(--team)',
+	ink: 'text-current',
 }
 const feedback = useFeedback()
 onMounted(() => {
