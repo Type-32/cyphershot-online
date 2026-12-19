@@ -231,22 +231,6 @@ const sightHidden = computed(() => {
 	const a = incoming.value
 	return receiving.value || (!!a && (a.phase === 'clue' || a.phase === 'locked'))
 })
-/** The sight fills the screen. The same board moves there, so a marked point and fresh marks stay. */
-const sighting = ref(false)
-const scrollLock = useScrollLock(import.meta.client ? document.body : null)
-watch(sightHidden, (hidden) => {
-	if (hidden) sighting.value = false
-})
-watch(sighting, async (open) => {
-	scrollLock.value = open
-	if (!open) return
-	await nextTick()
-	document.querySelector<HTMLElement>('[data-sight] [data-x][tabindex="0"]')?.focus()
-})
-function closeSight(event: KeyboardEvent) {
-	// Escape first drops a marked point; only an unhandled Escape leaves the sight.
-	if (!event.defaultPrevented) sighting.value = false
-}
 
 const quitting = ref(false)
 
@@ -388,31 +372,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 							>
 								<!-- Hidden boards stay mounted: they keep their selection and the marks a reveal just drew. -->
 								<div v-for="spec in specs" v-show="visible.includes(spec) && !(spec.key === 'aim' && sightHidden)" :key="spec.key" class="min-w-0 space-y-2" :class="{ 'animate-breathe': warn && spec.interactive }">
-									<UButton
-										v-if="spec.key === 'aim' && tool && !sighting"
-										block
-										color="neutral"
-										variant="outline"
-										:icon="tool === 'gun' ? 'i-lucide-scan-eye' : 'i-lucide-plane'"
-										:label="t(`game.station.${tool}.open`)"
-										@click.stop="sighting = true"
-									/>
-									<Teleport to="body" :disabled="!(spec.key === 'aim' && sighting)">
-									<div
-										:data-sight="spec.key === 'aim' && sighting ? '' : undefined"
-										:role="spec.key === 'aim' && sighting ? 'dialog' : undefined"
-										:aria-modal="spec.key === 'aim' && sighting ? 'true' : undefined"
-										:aria-label="spec.key === 'aim' && sighting && tool ? t(`game.station.${tool}.open`) : undefined"
-										:class="spec.key === 'aim' && sighting ? 'fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 overflow-auto bg-neutral-950 p-3 text-neutral-100' : 'space-y-2'"
-										@keydown.esc="closeSight"
-										@click="current && skip()"
-									>
-									<div v-if="spec.key === 'aim' && sighting" class="flex w-full max-w-[min(92vw,calc(100dvh-9rem))] items-center gap-3">
-										<p class="min-w-0 flex-1 truncate font-brand text-lg"><span class="me-2 font-mono text-xs uppercase tracking-widest text-neutral-400">{{ t('game.station.clue') }}</span>{{ incoming?.clue }}</p>
-										<UButton color="neutral" variant="outline" icon="i-lucide-x" :label="t('game.station.close')" @click.stop="sighting = false" />
-									</div>
 									<GameBoard
-										:class="{ 'max-w-[min(92vw,calc(100dvh-9rem))]!': spec.key === 'aim' && sighting }"
 										:ref="(el: unknown) => bind(spec.key, el)"
 										:axes="board.axes"
 										:target="spec.target"
@@ -444,8 +404,6 @@ onKeyStroke([' ', 'Escape'], (e) => {
 										<UButton v-if="plant.canRetry.value" size="xs" variant="link" color="error" :label="t('common.retry')" :loading="plant.pending.value" @click="place(plant.retry())" />
 									</p>
 									<p v-if="spec.interactive === 'plant'" class="text-xs text-muted">{{ t('game.boards.plantHint') }}</p>
-									</div>
-									</Teleport>
 								</div>
 							</div>
 						</motion.div>

@@ -48,9 +48,25 @@ const pulse = beat.minFlight / 1000
 
 const grid = [0, 1, 2, 3, 4, 5] as const
 const points = [5, 4, 3, 2, 1, 0].flatMap(y => grid.map(x => ({ x, y })))
-const lines = grid.flatMap(i => [`M${i * 20} 0V100`, `M0 ${i * 20}H100`])
+// On the aerial sight everything is placed through the scope's lens (utils/lens.ts), as the shader bends the photograph.
+const lensK = computed(() => props.skin === 'aerial' ? lensStrength[props.tool] : 0)
+/** A spot of the field (fractions from the top left) as CSS position, through the lens. */
+function place(fx: number, fy: number) {
+	const [x, y] = lensed(fx, fy, lensK.value)
+	return { left: `${x * 100}%`, top: `${y * 100}%` }
+}
+// Grid lines bow with the lens: each drawn through 17 lensed points.
+const lines = computed(() => grid.flatMap(i => [false, true].map((across) => {
+	const points = Array.from({ length: 17 }, (_, s) => {
+		const [x, y] = lensed(across ? s / 16 : i / 5, across ? i / 5 : s / 16, lensK.value)
+		return `${(x * 100).toFixed(2)} ${(y * 100).toFixed(2)}`
+	})
+	return `M${points.join('L')}`
+})))
 const same = (a?: Point | null, b?: Point | null) => !!a && !!b && a.x === b.x && a.y === b.y
-const pos = (p: Point) => ({ left: `${p.x * 20}%`, top: `${(5 - p.y) * 20}%` })
+const pos = (p: Point) => place(p.x / 5, (5 - p.y) / 5)
+/** A grid point through the lens, in % of the field. */
+const lensPoint = (p: Point) => lensed(p.x / 5, (5 - p.y) / 5, lensK.value).map(v => v * 100) as [number, number]
 
 const cursor = ref<Point>({ x: 0, y: 0 })
 /** Aim: the pinned point. Plant: where the flag was dropped, before confirming. */
@@ -80,7 +96,20 @@ function craters(p: Point): Crater[] {
 		return { dx, dy, big: false }
 	})
 }
-const at = (p: Point, c: Crater) => ({ left: `calc(${p.x * 20}% + ${c.dx}%)`, top: `calc(${(5 - p.y) * 20}% + ${c.dy}%)` })
+const at = (p: Point, c: Crater) => place(p.x / 5 + c.dx / 100, (5 - p.y) / 5 + c.dy / 100)
+const lens = useTemplateRef<{ impact(x: number, y: number, strength?: number): void, flash(): void, look(x: number, y: number): void }>('lens')
+/** A crater's spot as seen through the lens, on the scope's canvas (the board's square: the field spans 14–94 % across, 6–86 % down). */
+function shake(p: Point, c: Crater, strength: number) {
+	const [x, y] = lensed(p.x / 5 + c.dx / 100, (5 - p.y) / 5 + c.dy / 100, lensK.value)
+	lens.value?.impact(0.14 + 0.8 * x, 0.06 + 0.8 * y, strength)
+}
+/** The scope sways towards the pointer: -1–1 from the lens centre at (0.54, 0.46) of the board's square. */
+function look(event: PointerEvent | null) {
+	if (!aerial.value) return
+	if (!event) return lens.value?.look(0, 0)
+	const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
+	lens.value?.look((event.clientX - box.left) / box.width * 2 - 1.08, (event.clientY - box.top) / box.height * 2 - 0.92)
+}
 let nextFx = 0
 const bursts = ref<{ id: number, p: Point, c: Crater, smoke?: boolean }[]>([])
 const bombs = ref<{ id: number, p: Point, c: Crater, delay: number }[]>([])
@@ -115,7 +144,7 @@ const noteSide = (p: Point) => ({ right: p.x >= 4, below: p.y >= 4 })
 async function strike(guess: Point, hit: boolean) {
 	if (props.tool === 'gun') {
 		feedback('cannon')
-		fx('[data-flash]', { opacity: [0, 0.85, 0] }, { duration: 0.18 })
+		lens.value?.flash()
 		fx('[data-field]', { x: [0, -10, 8, -5, 0], y: [0, 6, -4, 2, 0] }, { duration: 0.35 })
 		tone(500, 900, 420, 0.03)
 		shell.value = guess
@@ -123,6 +152,7 @@ async function strike(guess: Point, hit: boolean) {
 		shell.value = null
 		feedback('impact')
 		burst(guess, craters(guess)[0]!)
+		shake(guess, craters(guess)[0]!, hit ? 1.5 : 1)
 		if (hit) burst(guess, craters(guess)[0]!, true)
 		await promiseTimeout(250)
 		return
@@ -134,6 +164,7 @@ async function strike(guess: Point, hit: boolean) {
 	for (const [i, c] of craters(guess).entries()) {
 		setTimeout(() => {
 			burst(guess, c)
+			shake(guess, c, hit && i === 0 ? 1 : 0.55)
 			if (i % 2 === 0) feedback('bombs')
 		}, i * 110)
 	}
@@ -175,8 +206,10 @@ function label(p: Point) {
 function nearest(clientX: number, clientY: number): Point | null {
 	const box = field.value?.getBoundingClientRect()
 	if (!box) return null
-	const x = Math.round((clientX - box.left) / box.width * 5)
-	const y = 5 - Math.round((clientY - box.top) / box.height * 5)
+	// Through the lens: the spot under the pointer shows this point of the field.
+	const [fx, fy] = unlensed((clientX - box.left) / box.width, (clientY - box.top) / box.height, lensK.value)
+	const x = Math.round(fx * 5)
+	const y = 5 - Math.round(fy * 5)
 	return x >= 0 && x <= 5 && y >= 0 && y <= 5 ? { x, y } : null
 }
 
@@ -237,6 +270,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 function onPointerMove(event: PointerEvent) {
+	look(event)
 	if (!live.value) return
 	const p = nearest(event.clientX, event.clientY)
 	hovering.value = !!p
@@ -339,7 +373,7 @@ defineExpose({
 		<p v-if="caption" class="mb-2 font-brand text-sm tracking-widest text-muted uppercase">
 			{{ title }}
 		</p>
-		<div class="relative aspect-square w-full touch-manipulation select-none" :class="{ 'overflow-hidden rounded-md': aerial }" @pointermove="onPointerMove" @pointerleave="hovering = false">
+		<div class="relative aspect-square w-full touch-manipulation select-none" :class="{ 'overflow-hidden rounded-md': aerial }" @pointermove="onPointerMove" @pointerleave="hovering = false; look(null)">
 			<div
 				ref="field"
 				data-field
@@ -352,7 +386,8 @@ defineExpose({
 			>
 				<div v-if="skin === 'map'" class="recon pointer-events-none absolute -inset-[5%] rounded-sm ring-1 ring-default" aria-hidden="true" />
 				<template v-else-if="aerial">
-					<img src="/media/img/aerial.jpg" alt="" class="pointer-events-none absolute -inset-[5%] size-[110%] max-w-none object-cover opacity-90 contrast-125 grayscale" aria-hidden="true">
+					<!-- The scope spans the whole board square (the field is inset 14 % / 6 % / 6 % / 14 %), so it moves with the field when it shakes. -->
+					<GameScope ref="lens" :tool="tool" class="pointer-events-none absolute -top-[7.5%] -left-[17.5%] size-[125%]" />
 					<template v-for="pit in pits" :key="pit.key">
 						<GameCrater
 							v-for="(c, n) in craters(pit.guess)"
@@ -384,8 +419,8 @@ defineExpose({
 						:transition="{ duration: draw, delay: i * lineStagger, ease: 'easeOut' }"
 					/>
 					<g v-if="guides" class="text-primary/60" stroke-dasharray="1.5 1.5">
-						<motion.line x1="0" :initial="false" :animate="{ y1: (5 - cursor.y) * 20, x2: cursor.x * 20, y2: (5 - cursor.y) * 20 }" :transition="spring.snap" />
-						<motion.line y2="100" :initial="false" :animate="{ x1: cursor.x * 20, y1: (5 - cursor.y) * 20, x2: cursor.x * 20 }" :transition="spring.snap" />
+						<motion.line x1="0" :initial="false" :animate="{ y1: lensPoint(cursor)[1], x2: lensPoint(cursor)[0], y2: lensPoint(cursor)[1] }" :transition="spring.snap" />
+						<motion.line y2="100" :initial="false" :animate="{ x1: lensPoint(cursor)[0], y1: lensPoint(cursor)[1], x2: lensPoint(cursor)[0] }" :transition="spring.snap" />
 					</g>
 					<motion.path
 						v-if="tracer"
@@ -538,8 +573,8 @@ defineExpose({
 					class="pointer-events-none absolute -top-[10%] -left-[10%] size-[20%] text-primary"
 					:initial="false"
 					:animate="{
-						x: `${crossAt.x * 100}%`,
-						y: `${(5 - crossAt.y) * 100}%`,
+						x: `${lensPoint(crossAt)[0] * 5}%`,
+						y: `${lensPoint(crossAt)[1] * 5}%`,
 						scale: mood === 'locked' ? 0.6 : mood === 'droop' ? 0.85 : 1,
 						rotate: mood === 'droop' ? 12 : 0,
 						opacity: mood === 'droop' ? 0.45 : 1,
@@ -585,17 +620,6 @@ defineExpose({
 						aria-hidden="true"
 						@animation-complete="bursts = bursts.filter(item => item.id !== b.id)"
 					/>
-					<!-- Periscope: a round field of view with a crosshair. Bombsight: corner brackets and a drift line. -->
-					<div v-if="tool === 'gun'" class="pointer-events-none absolute -inset-[26%] rounded-full shadow-[inset_0_0_24px_rgb(0_0_0/0.85),0_0_0_100vmax_rgb(0_0_0/0.7)] ring-[10px] ring-neutral-950" aria-hidden="true">
-						<div class="absolute inset-x-0 top-1/2 h-px bg-white/30" />
-						<div class="absolute inset-y-0 left-1/2 w-px bg-white/30" />
-					</div>
-					<svg v-else viewBox="0 0 100 100" class="pointer-events-none absolute -inset-[4%] size-[108%] text-white/45" fill="none" stroke="currentColor" stroke-width="0.6" aria-hidden="true">
-						<path d="M0 10V0H10M90 0H100V10M100 90V100H90M10 100H0V90" stroke-width="1" />
-						<path d="M50 0V100" stroke-dasharray="2 3" />
-						<path d="M46 20H54M46 35H54M46 50H54M46 65H54M46 80H54" />
-					</svg>
-					<div data-flash class="pointer-events-none absolute -inset-[30%] bg-white opacity-0" aria-hidden="true" />
 				</template>
 
 				<div data-wipe class="paper pointer-events-none absolute -inset-[8%] origin-left" :style="{ transform: 'scaleX(0)' }" />
