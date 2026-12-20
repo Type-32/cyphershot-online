@@ -148,6 +148,7 @@
         "presence": "Presence",
         "rounds": "Rounds",
         "clue": "Clue",
+        "grid": "Grid",
         "feel": "Sequence lengths",
         "volume": "Sound",
         "cards": "Scale word cards"
@@ -166,6 +167,7 @@
         },
         "rounds": { "count": "Rounds", "tiebreak": "Classic tiebreak round after a tie" },
         "clue": { "words": "Words per clue", "length": "Characters per clue" },
+        "grid": { "size": "Points per side (6 makes A–F by 1–6)" },
         "feel": {
           "sendMs": "Sending a clue (Morse)",
           "receiveMs": "Receiving a clue (Morse)",

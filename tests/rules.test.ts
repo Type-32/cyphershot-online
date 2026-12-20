@@ -55,7 +55,7 @@ test('coordinates and command validation survive nesting in a larger API union',
 	const schema = matchCommand
 	const shot = { type: 'guess', point: a6, round: 1, actionId }
 	expect(schema.parse(shot)).toEqual(shot)
-	for (const point of [{ x: -1, y: 1 }, { x: 5, y: 6 }, { x: 0.5, y: 1 }, { x: '3', y: 1 }]) {
+	for (const point of [{ x: -1, y: 1 }, { x: 5, y: 8 }, { x: 0.5, y: 1 }, { x: '3', y: 1 }]) {
 		const result = schema.safeParse({ ...shot, point })
 		expect(result.error?.issues[0]?.path[0]).toBe('point')
 	}

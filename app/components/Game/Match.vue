@@ -380,6 +380,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 									<GameBoard
 										:ref="(el: unknown) => bind(spec.key, el)"
 										:axes="board.axes"
+										:size="shown.config.grid"
 										:target="spec.target"
 										:flag-team="flagTeam(mode, spec.lane)"
 										:marks="spec.marks"
@@ -419,7 +420,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 					<GameClueComposer
 						v-if="role.clue !== null && (board.phase === 'play' || board.phase === 'replacement') && shown.status === 'playing'"
 						:axes="board.axes"
-						:limits="{ words: shown.config.clueWords, length: shown.config.clueLength }"
+						:limits="{ words: shown.config.clueWords, length: shown.config.clueLength, grid: shown.config.grid }"
 						:send-ms="shown.config.feel.sendMs"
 						:open="actions.includes('clue')"
 						:phase="myClue?.phase"

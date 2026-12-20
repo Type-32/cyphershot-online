@@ -58,7 +58,7 @@
       "avoid": "Not allowed:",
       "scaleWords": "Scale words you cannot use",
       "count": "no words | 1 of {max} words | {count} of {max} words",
-      "rules": "Remove the struck words: no scale words, no numbers, no single letters A–F.",
+      "rules": "Remove the struck words: no scale words, no numbers, no single letters A–{last}.",
       "send": "Transmit",
       "sending": "Sending clue",
       "sent": "Sent",

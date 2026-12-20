@@ -1,5 +1,5 @@
 import { GameError } from '../../../shared/errors'
-import { roles, seatCount, type GameCommand, type Lane, type Mode, type PlayerGameView, type Point, type Shot } from '../../../shared/game'
+import { isRowLetter, roles, seatCount, type GameCommand, type Lane, type Mode, type PlayerGameView, type Point, type Shot } from '../../../shared/game'
 import { legacyConfig, type MatchConfig } from '../../../shared/settings'
 
 type Random = (max: number) => number
@@ -25,7 +25,8 @@ export interface Rules {
 	config?: MatchConfig
 }
 
-export const configOf = (state: Rules): MatchConfig => state.config ?? legacyConfig
+// A config copied by an older build may miss newer keys; those matches play on the original values for them.
+export const configOf = (state: Rules): MatchConfig => state.config ? { ...legacyConfig, ...state.config } : legacyConfig
 
 const lanes = [0, 1] as const
 
@@ -42,15 +43,15 @@ function drawAxes(random: Random, cards: MatchConfig['cards']) {
 	return { x: cards[x]!, y: cards[y < x ? y : y + 1]! }
 }
 
-function target(random: Random): Point {
-	return { x: random(6), y: random(6) }
+function target(random: Random, size: number): Point {
+	return { x: random(size), y: random(size) }
 }
 
 /** A new flag after a hit: any point but the one just found, so the move is always visible. */
-function relocate(random: Random, old: Point): Point {
-	const i = random(35)
-	const cell = i < old.y * 6 + old.x ? i : i + 1
-	return { x: cell % 6, y: Math.floor(cell / 6) }
+function relocate(random: Random, old: Point, size: number): Point {
+	const i = random(size * size - 1)
+	const cell = i < old.y * size + old.x ? i : i + 1
+	return { x: cell % size, y: Math.floor(cell / size) }
 }
 
 export function createRules(mode: Mode, random: Random, config: MatchConfig = legacyConfig): Rules {
@@ -74,7 +75,7 @@ function normalizeClue(input: string, axes: Rules['axes'], config: MatchConfig):
 	const endpoints = [...axes.x, ...axes.y].map(word => word.toLowerCase())
 	// Check both sides of punctuation and also words disguised as e.g. "h.o.t".
 	const joined = lower.replace(/[^\p{L}\p{M} ]/gu, '').split(' ')
-	if (words.some(word => /^[a-f]$/.test(word) || endpoints.includes(word)) || joined.some(word => endpoints.includes(word))) {
+	if (words.some(word => isRowLetter(word, config.grid) || endpoints.includes(word)) || joined.some(word => endpoints.includes(word))) {
 		throw new GameError('INVALID_CLUE')
 	}
 	return clue
@@ -141,7 +142,7 @@ function finishRound(state: Rules, random: Random) {
 			attempt.target = null
 			state.phase = 'replacement'
 		} else {
-			attempt.target = relocate(random, attempt.target!)
+			attempt.target = relocate(random, attempt.target!, configOf(state).grid)
 			attempt.marks = []
 		}
 	}
@@ -163,13 +164,14 @@ export function applyMove(state: Rules, seat: number, command: GameCommand, rand
 		if (state.accepted.includes(seat)) throw new GameError('ALREADY_SUBMITTED')
 		state.accepted = [...state.accepted, seat]
 		if (state.accepted.length === seatCount(state.mode)) {
-			for (const attempt of state.lanes) attempt.target = target(random)
+			for (const attempt of state.lanes) attempt.target = target(random, configOf(state).grid)
 			startRound(state)
 		}
 		return
 	}
 
 	if (command.round !== state.round) throw new GameError('STALE_ACTION')
+	if ('point' in command && Math.max(command.point.x, command.point.y) >= configOf(state).grid) throw new GameError('INVALID_COORDINATE')
 	if (command.type === 'flag') {
 		if (state.mode !== 'classic' || role.guess === null) throw new GameError('INVALID_ROLE')
 		const defence = state.lanes[role.visible]

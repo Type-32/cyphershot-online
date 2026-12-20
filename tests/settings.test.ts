@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { deck } from '../shared/game'
 import { changesBetween, defaultSettings, legacyConfig, matchConfig, settingsSchema, type Settings } from '../shared/settings'
-import { applyMove, createRules } from '../server/utils/game/rules'
+import { applyMove, configOf, createRules } from '../server/utils/game/rules'
 import { matchView, startMatch, synchronize } from '../server/utils/game/match'
 
 const actionId = crypto.randomUUID()
@@ -13,7 +13,7 @@ const tweak = (change: (s: Settings) => void) => {
 
 test('the shipped settings are exactly what the game played before settings existed', () => {
 	expect(defaultSettings.cards.map(card => [card.low, card.high])).toEqual(deck.map(card => [...card]))
-	expect(legacyConfig).toMatchObject({ rounds: 3, tiebreak: true, clueWords: 3, clueLength: 80, inactivityMs: 120_000, warningMs: 90_000, reconnectMs: 120_000, pauseDelayMs: 5000 })
+	expect(legacyConfig).toMatchObject({ rounds: 3, tiebreak: true, clueWords: 3, clueLength: 80, grid: 6, inactivityMs: 120_000, warningMs: 90_000, reconnectMs: 120_000, pauseDelayMs: 5000 })
 	// A version saved by an older build, missing newer keys, reads with defaults for them.
 	expect(settingsSchema.parse({ rounds: { count: 5, tiebreak: false } })).toMatchObject({ rounds: { count: 5 }, clue: { words: 3 } })
 })
@@ -54,6 +54,35 @@ test('a match plays on the settings it started with: rounds, tiebreak, clue limi
 	synchronize(m, 100, [true, false], [])
 	expect(m.missing).toEqual([{ seat: 1, reason: 'offline', deadline: 45_100 }])
 	expect(matchView(m, 'g', 'r', 1, [], 0, 100)).toMatchObject({ pause: { showAt: 2100 } })
+})
+
+test('a match plays on its grid size: flags, shots and row letters', () => {
+	const seq = (draws: number[]) => (max: number) => {
+		const value = draws.shift() ?? 0
+		if (value >= max) throw new Error(`draw ${value} out of ${max}`)
+		return value
+	}
+	for (const size of [4, 8]) {
+		const top = size - 1
+		// Co-op, both flags drawn in the far corner; the second lane's is found, so it moves elsewhere on this grid.
+		const random = seq([0, 0, top, top, top, top, size * size - 2])
+		const rules = createRules('coop', random, matchConfig(tweak(s => s.grid.size = size)))
+		for (const seat of [0, 1]) applyMove(rules, seat, { type: 'accept', drawId: 1, actionId }, random)
+		expect(rules.lanes.map(lane => lane.target)).toEqual([{ x: top, y: top }, { x: top, y: top }])
+		const g = size === 8 ? 'G' : 'D'
+		expect(() => applyMove(rules, 0, { type: 'clue', clue: g, round: 1, actionId }, random)).toThrow('INVALID_CLUE')
+		// A letter past this grid's rows is an ordinary word.
+		applyMove(rules, 0, { type: 'clue', clue: size === 8 ? 'I' : 'E', round: 1, actionId }, random)
+		applyMove(rules, 1, { type: 'clue', clue: 'Fog', round: 1, actionId }, random)
+		if (size === 4) expect(() => applyMove(rules, 1, { type: 'guess', point: { x: 4, y: 0 }, round: 1, actionId }, random)).toThrow('INVALID_COORDINATE')
+		applyMove(rules, 0, { type: 'guess', point: { x: top, y: top }, round: 1, actionId }, random)
+		applyMove(rules, 1, { type: 'guess', point: { x: 0, y: 0 }, round: 1, actionId }, random)
+		// The highest draw of the size² - 1 cells left lands next to the found corner, still on this grid.
+		expect(rules.lanes[1].target).toEqual({ x: top - 1, y: top })
+	}
+	// A match whose copied config predates the grid setting plays on 6×6.
+	const { grid: _, ...old } = legacyConfig
+	expect(configOf({ ...createRules('coop', () => 0), config: old as typeof legacyConfig }).grid).toBe(6)
 })
 
 test('the history says what each save changed', () => {

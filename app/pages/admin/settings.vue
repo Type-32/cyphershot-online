@@ -22,7 +22,7 @@ const discard = () => form.value = structuredClone(toRaw(data.value?.values ?? d
 
 /** Number fields per group: key, bounds, unit and when the change takes effect. */
 type Field = { key: string, min: number, max: number, step?: number, unit: 's' | 'ms' | '%' | '', when: 'next' | 'now' }
-const groups: { key: 'timers' | 'presence' | 'rounds' | 'clue' | 'feel', fields: Field[] }[] = [
+const groups: { key: 'timers' | 'presence' | 'rounds' | 'clue' | 'grid' | 'feel', fields: Field[] }[] = [
 	{ key: 'timers', fields: [
 		{ key: 'inactivity', min: 30, max: 900, unit: 's', when: 'next' },
 		{ key: 'warning', min: 10, max: 890, unit: 's', when: 'next' },
@@ -39,6 +39,7 @@ const groups: { key: 'timers' | 'presence' | 'rounds' | 'clue' | 'feel', fields:
 		{ key: 'words', min: 1, max: 6, unit: '', when: 'next' },
 		{ key: 'length', min: 10, max: 200, unit: '', when: 'next' },
 	] },
+	{ key: 'grid', fields: [{ key: 'size', min: 4, max: 8, unit: '', when: 'next' }] },
 	{ key: 'feel', fields: [
 		{ key: 'sendMs', min: 0, max: 10_000, step: 100, unit: 'ms', when: 'next' },
 		{ key: 'receiveMs', min: 0, max: 10_000, step: 100, unit: 'ms', when: 'next' },

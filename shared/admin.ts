@@ -43,7 +43,8 @@ export type MatchRow = {
 	settingsVersion: number | null,
 }
 export type MatchDetail = {
-	match: MatchRow
+	/** `grid`: the board's points per side. */
+	match: MatchRow & { grid: number }
 	players: { seat: number, username: string, userId: string }[]
 	events: { revision: number, index: number, at: string, active: number | null, seat: number | null, type: string, data: Record<string, unknown> }[]
 	feedback: { username: string, fun: number | null, difficulty: number | null, clues: number | null, guessing: number | null, pace: number | null, effects: number | null, problems: string[] | null, comment: string | null, createdAt: string }[]

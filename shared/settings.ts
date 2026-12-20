@@ -28,6 +28,8 @@ export const settingsSchema = z.object({
 		words: int(3, 1, 6),
 		length: int(80, 10, 200),
 	}).default({ words: 3, length: 80 }),
+	/** Points per side of the board. */
+	grid: z.object({ size: int(6, 4, 8) }).default({ size: 6 }),
 	cards: z.array(z.object({ low: word, high: word, enabled: z.boolean() })).min(2).max(100)
 		.default(deck.map(([low, high]) => ({ low, high, enabled: true }))),
 	feel: z.object({
@@ -55,6 +57,7 @@ export type MatchConfig = {
 	clueWords: number
 	clueLength: number
 	cards: (readonly [string, string])[]
+	grid: number
 	inactivityMs: number
 	warningMs: number
 	reconnectMs: number
@@ -63,7 +66,7 @@ export type MatchConfig = {
 }
 
 export function matchConfig(settings: Settings, version: number | null = null): MatchConfig {
-	const { timers, rounds, clue, cards, feel } = settings
+	const { timers, rounds, clue, cards, grid, feel } = settings
 	return {
 		version,
 		rounds: rounds.count,
@@ -71,6 +74,7 @@ export function matchConfig(settings: Settings, version: number | null = null): 
 		clueWords: clue.words,
 		clueLength: clue.length,
 		cards: cards.filter(card => card.enabled).map(card => [card.low, card.high] as const),
+		grid: grid.size,
 		inactivityMs: timers.inactivity * 1000,
 		warningMs: timers.warning * 1000,
 		reconnectMs: timers.reconnect * 1000,
@@ -83,8 +87,8 @@ export function matchConfig(settings: Settings, version: number | null = null): 
 export const legacyConfig = matchConfig(defaultSettings)
 
 /** The part of a match's settings its players' screens need. */
-export type ClientConfig = Pick<MatchConfig, 'rounds' | 'tiebreak' | 'clueWords' | 'clueLength' | 'reconnectMs' | 'feel'>
-export const clientConfig = ({ rounds, tiebreak, clueWords, clueLength, reconnectMs, feel }: MatchConfig): ClientConfig => ({ rounds, tiebreak, clueWords, clueLength, reconnectMs, feel })
+export type ClientConfig = Pick<MatchConfig, 'rounds' | 'tiebreak' | 'clueWords' | 'clueLength' | 'grid' | 'reconnectMs' | 'feel'>
+export const clientConfig = ({ rounds, tiebreak, clueWords, clueLength, grid, reconnectMs, feel }: MatchConfig): ClientConfig => ({ rounds, tiebreak, clueWords, clueLength, grid, reconnectMs, feel })
 
 export type SettingsChange = { path: string, from: string, to: string }
 const cardsOn = (s: Settings) => s.cards.filter(card => card.enabled).map(card => `${card.low}–${card.high}`)

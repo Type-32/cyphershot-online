@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
 import type { ErrorCode } from '#shared/errors'
+import { isRowLetter, rowLetters } from '#shared/game'
 import type { BoardView } from '#shared/rooms'
 
 const props = defineProps<{
@@ -18,8 +19,8 @@ const props = defineProps<{
 	warn: boolean
 	/** The sent slip is flying to a seat chip that shares its layout id. */
 	holding?: boolean
-	/** This match's clue limits. */
-	limits: { words: number, length: number }
+	/** This match's clue limits; `grid` decides which lone letters name a row. */
+	limits: { words: number, length: number, grid: number }
 	/** How long the sending sequence lasts. */
 	sendMs: number
 }>()
@@ -43,13 +44,13 @@ let lampTimer: ReturnType<typeof setTimeout> | undefined
 
 const endpoints = computed(() => [...props.axes.x, ...props.axes.y])
 const wordPattern = /\p{L}[\p{L}\p{M}]*/gu
-// Mirrors the server's clue rules: 1–3 words, no digits, no scale word, no lone A–F.
+// Mirrors the server's clue rules: the word limit, no digits, no scale word, no lone row letter.
 const tokens = computed(() => text.value.normalize('NFKC').trim().split(/\s+/).filter(Boolean).map((raw) => {
 	const lower = raw.toLowerCase()
 	const parts = lower.match(wordPattern) ?? []
 	const letters = lower.replace(/[^\p{L}\p{M}]/gu, '')
 	const axis = endpoints.value.find(word => [letters, ...parts].includes(word.toLowerCase())) ?? null
-	const bad = /\p{N}/u.test(raw) || !!axis || parts.some(part => /^[a-f]$/.test(part))
+	const bad = /\p{N}/u.test(raw) || !!axis || parts.some(part => isRowLetter(part, props.limits.grid))
 	return { raw, bad, axis }
 }))
 const words = computed(() => text.value.normalize('NFKC').match(wordPattern)?.length ?? 0)
@@ -203,7 +204,7 @@ defineExpose({ focus })
 					</template>
 				</UButton>
 			</div>
-			<p v-if="struck" class="text-xs text-error">{{ t('game.clue.rules') }}</p>
+			<p v-if="struck" class="text-xs text-error">{{ t('game.clue.rules', { last: rowLetters[limits.grid - 1] }) }}</p>
 			<p v-if="code" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
 				{{ t(`errors.${code}`) }}
 				<UButton v-if="canRetry" size="xs" variant="link" color="error" :label="t('common.retry')" @click="emit('retry')" />

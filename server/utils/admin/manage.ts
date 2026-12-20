@@ -43,7 +43,7 @@ export async function getMatch(event: RequestEvent): Promise<MatchDetail> {
 	await staff(event)
 	const id = z.uuid().parse(getRouterParam(event, 'id'))
 	const [[match], players, events, letters] = await Promise.all([
-		db.select(row).from(game).where(eq(game.id, id)),
+		db.select({ ...row, grid: sql<number>`coalesce((${game.state}->'rules'->'config'->>'grid')::int, 6)` }).from(game).where(eq(game.id, id)),
 		db.select({ seat: gamePlayer.seat, username: user.username, userId: user.id }).from(gamePlayer).innerJoin(user, eq(user.id, gamePlayer.userId)).where(eq(gamePlayer.gameId, id)).orderBy(asc(gamePlayer.seat)),
 		db.select({ revision: gameEvent.revision, index: gameEvent.index, at: gameEvent.at, active: gameEvent.active, seat: gameEvent.seat, type: gameEvent.type, data: gameEvent.data })
 			.from(gameEvent).where(eq(gameEvent.gameId, id)).orderBy(asc(gameEvent.revision), asc(gameEvent.index)),

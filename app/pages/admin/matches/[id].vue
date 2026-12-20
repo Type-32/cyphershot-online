@@ -120,7 +120,7 @@ async function remove() {
 						<span class="size-2 shrink-0 rounded-full" :class="{ 'bg-success': line.color === 'success', 'bg-error': line.color === 'error', 'bg-warning': line.color === 'warning', 'bg-info': line.color === 'info', 'bg-(--ui-text-dimmed)': line.color === 'neutral' }" aria-hidden="true" />
 						<span class="min-w-0 flex-1">{{ line.text }}</span>
 						<UBadge v-if="line.took != null" variant="soft" color="neutral" :label="t('admin.replay.took', { time: f.clock(line.took) })" />
-						<AdminGrid v-if="line.grid" v-bind="line.grid" />
+						<AdminGrid v-if="line.grid" v-bind="line.grid" :size="match.grid" />
 					</li>
 				</ol>
 			</UCard>
