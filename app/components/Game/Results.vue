@@ -2,7 +2,7 @@
 import { coordinateLabel, roles, type Shot } from '#shared/game'
 import type { BoardView, Player } from '#shared/rooms'
 
-const props = defineProps<{ board: BoardView, players: Player[] }>()
+const props = defineProps<{ board: BoardView, players: Player[], gameId: string }>()
 defineEmits<{ dismiss: [] }>()
 
 const { t } = useI18n()
@@ -88,6 +88,10 @@ onMounted(() => lobby.value?.$el?.focus())
 				<p class="font-news text-xs uppercase tracking-widest">{{ t('game.paper.citation') }}</p>
 				<FxStamp :label="t(`game.results.ranks.${Math.max(0, coopScore - 1)}`)" color="ink" :tilt="6" />
 			</div>
+		</template>
+
+		<template #after>
+			<GameFeedback :game-id="gameId" />
 		</template>
 
 		<template #footer>

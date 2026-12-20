@@ -56,6 +56,10 @@ test('join capacity, idempotency, host transfer, and rematch use the migrated co
 	const quit = { resource: 'games', id: gameId, command: { type: 'quit', confirm: true, actionId: uuid() } } as const
 	await send('one', quit)
 	expect(await send('one', quit)).toMatchObject({ status: 'abandoned', reason: 'player_quit', responsible: 1 })
+	// The timeline has each move once: retries and refused commands add nothing.
+	const timeline = await db.select().from(schema.gameEvent).where(eq(schema.gameEvent.gameId, gameId)).orderBy(schema.gameEvent.revision, schema.gameEvent.index)
+	expect(timeline.map(e => [e.revision, e.type, e.seat])).toEqual([[1, 'started', 1], [2, 'accepted', 1], [3, 'accepted', 0], [3, 'round', null], [4, 'abandoned', 1]])
+	expect(timeline.at(-1)).toMatchObject({ data: { reason: 'player_quit' }, active: expect.any(Number) })
 	expect(await send('two', { resource: 'rooms' })).toMatchObject({ hostId: 'two', status: 'lobby', members: [{ ready: false }] })
 	await join('three')
 	await ready('two')

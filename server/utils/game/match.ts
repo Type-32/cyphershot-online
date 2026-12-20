@@ -12,12 +12,15 @@ export type Match = {
 	missing: Absence[]
 	votes: number[]
 	end: { reason: EndReason, responsible: number | null } | null
+	/** Telemetry clock: when the match started and how long it has been paused in total. Absent on older matches. */
+	startedAt?: number
+	pausedTotal?: number
 }
 
 export function startMatch(mode: Mode, now: number, random: (max: number) => number): Match {
 	return {
 		rules: createRules(mode, random), owedSince: Array(seatCount(mode)).fill(now),
-		pausedAt: null, pauseId: 0, missing: [], votes: [], end: null,
+		pausedAt: null, pauseId: 0, missing: [], votes: [], end: null, startedAt: now, pausedTotal: 0,
 	}
 }
 
@@ -29,6 +32,7 @@ function changeVoters(m: Match, now: number) {
 	} else if (m.pausedAt !== null) {
 		const elapsed = now - m.pausedAt
 		m.owedSince = m.owedSince.map(t => t === null ? null : t + elapsed)
+		m.pausedTotal = (m.pausedTotal ?? 0) + elapsed
 		m.pausedAt = null
 	}
 }

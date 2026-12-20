@@ -108,6 +108,7 @@ async function signup(event: FormSubmitEvent<z.output<typeof signupSchema>>) {
 								<template v-else>{{ t('identity.signup.submit') }}</template>
 							</UButton>
 						</motion.div>
+						<p class="text-xs text-muted">{{ t('identity.signup.notice') }}</p>
 					</UForm>
 					<p class="text-sm text-muted">
 						{{ t('identity.signup.haveString') }}

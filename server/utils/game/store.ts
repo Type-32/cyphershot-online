@@ -1,11 +1,12 @@
 import { createHash, randomInt } from 'node:crypto'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
-import { activeSession, game, gamePlayer, receipt, room, roomMember, user } from '../../db/schema'
+import { activeSession, game, gameEvent, gamePlayer, receipt, room, roomMember, user } from '../../db/schema'
 import { GameError } from '../../../shared/errors'
 import { seatCount } from '../../../shared/game'
 import type { MatchCommand, Player, RoomCommand, RoomView } from '../../../shared/rooms'
 import type { Db, Tx } from '../api'
-import { matchView, startMatch, submit, synchronize } from './match'
+import { matchView, startMatch, submit, synchronize, type Match } from './match'
+import { activeMs, changes, type GameEvent } from './telemetry'
 
 export type Notice = { users: string[], type: 'room.updated' | 'game.updated' | 'presence', id: string, revision: number }
 export type PlayRequest = { resource: 'rooms', id?: string, command?: RoomCommand } | { resource: 'games', id: string, command?: MatchCommand }
@@ -16,6 +17,16 @@ type Target = { roomId: string } | { gameId: string } | { memberId: string }
 // Drizzle queries run when awaited; queued writes are sent together, in order, in one round trip.
 type Write = PromiseLike<unknown>
 type Loaded = { r: Room, g: Game | undefined, members: Member[], players: (Player & { gameId: string })[], prior: typeof receipt.$inferSelect | undefined }
+/** Each locked match as last saved, so a save records only what changed since. */
+const recorded = new WeakMap<Game, Match>()
+
+function record(tx: Tx, g: Game, events: GameEvent[], now: number, writes: Write[]) {
+	if (!events.length) return
+	const active = activeMs(g.state, now)
+	writes.push(tx.insert(gameEvent).values(events.map((e, index) => ({
+		gameId: g.id, revision: g.revision, index, at: new Date(now), active, seat: e.seat, type: e.type, data: e.data,
+	}))))
+}
 
 /** A player is present while their session is live and was heard from in the last 15 seconds. */
 export function isOnline(seen: Date | null, expires: Date | null, now: number) {
@@ -46,6 +57,7 @@ async function load(q: Tx | Db, target: Target, lock: boolean, self?: string, ac
 	])
 	const row = rows[0]
 	if (!row) return
+	if (lock) for (const g of [row.g, requested[0]]) if (g) recorded.set(g, structuredClone(g.state))
 	const now = Date.now()
 	const members = roster.map(({ banned, banExpires, seen, expires, ...member }) => ({
 		...member, banned: banned && (!banExpires || banExpires.getTime() > now), online: member.userId === self || isOnline(seen, expires, now),
@@ -118,7 +130,8 @@ function depart(tx: Tx, r: Room, members: Member[], remove: Member[], now: numbe
 	if (!next) r.expiresAt = new Date(now + 30 * 60_000)
 }
 
-function saveGame(tx: Tx, r: Room, g: Game, members: Member[], now: number, notices: Notice[], writes: Write[]) {
+/** `actor`: the seat whose command made the change; none when the clock settled it. */
+function saveGame(tx: Tx, r: Room, g: Game, members: Member[], now: number, notices: Notice[], writes: Write[], actor: number | null = null) {
 	const { end, rules, missing } = g.state
 	const users = members.map(p => p.userId)
 	if (end || rules.outcome) {
@@ -133,6 +146,9 @@ function saveGame(tx: Tx, r: Room, g: Game, members: Member[], now: number, noti
 	}
 	g.revision++
 	writes.push(tx.update(game).set({ state: g.state, revision: g.revision, status: g.status, outcome: g.outcome, endedAt: g.endedAt, endReason: g.endReason }).where(eq(game.id, g.id)))
+	const before = recorded.get(g)
+	if (before) record(tx, g, changes(before, g.state, actor, now), now, writes)
+	recorded.set(g, structuredClone(g.state))
 	notices.push({ users, type: 'game.updated', id: g.id, revision: g.revision })
 }
 
@@ -207,9 +223,11 @@ function lobby(tx: Tx, userId: string, cmd: RoomCommand, l: Loaded, now: number,
 			if (cmd.type === 'rematch' && !r.gameId) throw new GameError('INVALID_PHASE')
 			if (members.length !== capacity || members.some(p => !p.ready || !p.online)) throw new GameError('PLAYERS_NOT_READY')
 			const gameId = crypto.randomUUID()
+			const state = startMatch(r.mode, now, randomInt)
 			writes.push(
-				tx.insert(game).values({ id: gameId, roomId: r.id, mode: r.mode, state: startMatch(r.mode, now, randomInt) }),
+				tx.insert(game).values({ id: gameId, roomId: r.id, mode: r.mode, state }),
 				tx.insert(gamePlayer).values(members.map(p => ({ gameId, seat: p.seat, userId: p.userId }))),
+				tx.insert(gameEvent).values({ gameId, revision: 1, index: 0, at: new Date(now), active: 0, seat: me!.seat, type: 'started', data: { mode: r.mode, axes: state.rules.axes } }),
 			)
 			r.status = 'playing'
 			r.gameId = gameId
@@ -264,7 +282,7 @@ export async function dispatch(tx: Tx, userId: string, req: PlayRequest, notices
 				const seat = l.players.find(p => p.gameId === g?.id && p.userId === userId)?.seat
 				if (!g || seat === undefined) throw new GameError('GAME_NOT_FOUND')
 				submit(g.state, seat, req.command!, now, randomInt)
-				saveGame(tx, l.r, g, l.members, now, notices, writes)
+				saveGame(tx, l.r, g, l.members, now, notices, writes, seat)
 			} else {
 				changed = lobby(tx, userId, req.command!, l, now, notices, writes)
 			}

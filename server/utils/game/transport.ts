@@ -3,6 +3,7 @@ import { getRouterParams, readBody, type RequestEvent } from 'nuxt/server'
 import { z } from 'zod'
 import { GameError } from '../../../shared/errors'
 import { matchCommand, roomCommand } from '../../../shared/rooms'
+import { userDay } from '../../db/schema'
 import { rateLimit } from '../api'
 import { claimControl, identity, readSession, touch } from '../core/useServerAuth'
 import { publish, revoke, type Controller } from '../live'
@@ -57,7 +58,10 @@ export async function start(event: RequestEvent) {
 	const request: PlayRequest = { resource: 'rooms' }
 	const seen = peek(db, auth.userId, request)
 	seen.catch(() => {})
-	const previous = await claimControl(auth, controllerId)
+	// Daily active players. Sent alongside the claim, so it adds no round trip; a failure never blocks play.
+	const day = db.insert(userDay).values({ userId: auth.userId, day: new Date().toISOString().slice(0, 10) })
+		.onConflictDoNothing().then(() => {}, error => console.error('Unable to record active day', error))
+	const [previous] = await Promise.all([claimControl(auth, controllerId), day])
 	if (previous) revoke(auth.userId, auth.sessionId, previous)
 	const room = await seen
 	return { controllerId, room: room === undefined ? await locked(auth.userId, request) : room }

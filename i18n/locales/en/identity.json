@@ -38,6 +38,7 @@
       "body": "No email and no password. You get an account string: it is your only key.",
       "name": "Display name",
       "nameHelp": "Other players see this name.",
+      "notice": "Match results are collected to improve the game.",
       "submit": "Create account",
       "pending": "Creating account",
       "failed": "Account not created",
@@ -77,6 +78,8 @@
       "kicker": "Personnel file",
       "title": "Account",
       "name": "Identity",
+      "id": "Account ID",
+      "idHelp": "Give this to an admin if they are granting you access to the dashboard.",
       "save": "Save",
       "saved": "Saved",
       "signOutFailed": "Not signed out"
