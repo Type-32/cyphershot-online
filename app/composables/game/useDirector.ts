@@ -1,11 +1,11 @@
 import type { MatchView } from '#shared/rooms'
 
 const clueMs = 800 // the board wakes up while the slip decrypts
-const impactMs = 2200 // a shell's or a bomb stick's delivery, then the mark
 const pauseMs = 600 // colour drains or returns
 const calmMs = 300 // every beat collapses to a quick fade under calm
 
-function duration(item: Beat): number {
+/** `impactMs`: the match's setting for a shell's or a bomb stick's delivery, then the mark. */
+function duration(item: Beat, impactMs: number): number {
 	switch (item.type) {
 		case 'shotResolved':
 			return impactMs
@@ -67,7 +67,8 @@ export function useDirector(latest: Ref<MatchView | null>, reconnects: Ref<numbe
 				current.value = item
 				const { promise, resolve } = Promise.withResolvers<void>()
 				endBeat = resolve
-				timer = window.setTimeout(resolve, calm.value ? Math.min(calmMs, duration(item)) : duration(item))
+				const ms = duration(item, batch.view.config.feel.impactMs)
+				timer = window.setTimeout(resolve, calm.value ? Math.min(calmMs, ms) : ms)
 				await promise
 			}
 			if (run !== token) break

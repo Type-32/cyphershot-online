@@ -2,6 +2,7 @@
 import { promiseTimeout } from '@vueuse/core'
 import type { Point } from '#shared/game'
 import type { BoardView, MatchView } from '#shared/rooms'
+import { clientConfig, legacyConfig } from '#shared/settings'
 
 // Development-only gallery: pushes fake views through the director so each Moment can be tuned in one tab.
 if (!import.meta.dev) throw createError({ status: 404 })
@@ -18,7 +19,7 @@ let pauses = 0
 
 function initial(): Playing {
 	return {
-		id: `dev-${++games}`, roomId: 'dev', revision: 1, serverTime: Date.now(), seat: 1,
+		id: `dev-${++games}`, roomId: 'dev', revision: 1, serverTime: Date.now(), seat: 1, config: clientConfig(legacyConfig),
 		players: [0, 1, 2, 3].map(seat => ({ userId: `u${seat}`, username: `Agent ${seat}`, seat })),
 		status: 'playing', warnAt: null, inactiveAt: null, pause: null,
 		board: {

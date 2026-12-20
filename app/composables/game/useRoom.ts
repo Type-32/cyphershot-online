@@ -135,7 +135,8 @@ function createRoom(code: MaybeRefOrGetter<string>) {
 
 	// Polling is the baseline for state and presence: several server instances answer for one room, and a
 	// socket only hears about commands that its own instance ran. Socket notices just make it faster.
-	useIntervalFn(() => void refresh(), () => room.value?.status === 'playing' ? 2000 : 5000)
+	const shared = usePublicSettings()
+	useIntervalFn(() => void refresh(), () => room.value?.status === 'playing' ? shared.value.pollMatchMs : shared.value.pollLobbyMs)
 
 	/** (Re)open the socket for the current controller, e.g. after "Play here". */
 	async function connect() {

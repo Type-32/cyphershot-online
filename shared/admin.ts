@@ -32,15 +32,19 @@ export const matchQuery = z.object({
 	status: z.enum(['playing', 'finished', 'abandoned']).optional(),
 	from: z.iso.date().optional(),
 	to: z.iso.date().optional(),
+	/** Settings version; 0 for matches played on the shipped values. */
+	version: z.coerce.number().int().min(0).optional(),
 })
 export const matchPage = 25
 
 export type MatchRow = {
 	id: string, mode: 'classic' | 'coop', status: 'playing' | 'finished' | 'abandoned', outcome: string | null, endReason: string | null,
 	startedAt: string, endedAt: string | null, rounds: number, scores: [number, number], players: string[], durationMs: number | null, letters: number,
+	settingsVersion: number | null,
 }
 export type MatchDetail = {
-	match: MatchRow
+	/** `grid`: the board's points per side. */
+	match: MatchRow & { grid: number }
 	players: { seat: number, username: string, userId: string }[]
 	events: { revision: number, index: number, at: string, active: number | null, seat: number | null, type: string, data: Record<string, unknown> }[]
 	feedback: { username: string, fun: number | null, difficulty: number | null, clues: number | null, guessing: number | null, pace: number | null, effects: number | null, problems: string[] | null, comment: string | null, createdAt: string }[]

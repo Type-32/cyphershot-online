@@ -7,7 +7,7 @@ import { promiseTimeout } from '@vueuse/core'
  * cipher letter leaves as Morse through the telegraph key. Decoration over a request already in flight;
  * a click, Space or Escape skips it.
  */
-const props = defineProps<{ text: string }>()
+const props = defineProps<{ text: string, budget: number }>()
 const emit = defineEmits<{ done: [] }>()
 
 const { t } = useI18n()
@@ -16,7 +16,7 @@ const tone = useTone()
 
 const tearMs = 450
 const scrambleMs = 40 // per letter, left to right
-const morseBudget = 3200 // ms for the whole Morse stage, however long the clue
+const morseBudget = props.budget // ms for the whole Morse stage, however long the clue (a setting)
 const unitRange = [24, 48] as const // ms per Morse unit: fast but still separate beeps
 
 const plain = cipherLetters(props.text)

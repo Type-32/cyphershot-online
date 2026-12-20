@@ -249,7 +249,8 @@ watch(() => incoming.value?.clue, (text, before) => {
 watch(() => board.value?.round, (r, before) => {
 	if (!r || before === undefined || r <= before) return
 	feedback('round')
-	announcement.value = r > 3 ? t('game.round.tiebreak') : t('game.round.of', { round: r })
+	const total = game.value?.config.rounds ?? r
+	announcement.value = r > total ? t('game.round.tiebreak') : t('game.round.of', { round: r, total })
 })
 watch(() => pause.value?.id, (id, before) => {
 	if (id) {
@@ -311,7 +312,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 
 				<div class="min-w-0 space-y-4">
 					<AnimatePresence>
-						<GamePauseOverlay v-if="pause && shown.status === 'playing'" :pause="pause" :seat="seat" :mode="mode" :players="shown.players" :server-now="serverNow" />
+						<GamePauseOverlay v-if="pause && shown.status === 'playing'" :pause="pause" :seat="seat" :mode="mode" :players="shown.players" :server-now="serverNow" :window="shown.config.reconnectMs" />
 					</AnimatePresence>
 					<p v-if="held" class="flex items-center gap-2 font-mono text-sm text-warning" role="status">
 						<UIcon name="i-lucide-pause" />
@@ -323,7 +324,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 					</p>
 
 					<AnimatePresence mode="wait">
-						<GameResults v-if="shown.status === 'finished'" key="results" :board="board" :players="shown.players" :game-id="shown.id" @dismiss="emit('dismiss')" />
+						<GameResults v-if="shown.status === 'finished'" key="results" :board="board" :players="shown.players" :game-id="shown.id" :rounds="shown.config.rounds" @dismiss="emit('dismiss')" />
 						<GameSetup v-else-if="board.phase === 'setup'" key="setup" :board="board" :actions="actions" :seat="seat" :locked="paused" :warn="warn" />
 						<motion.div
 							v-else
@@ -343,6 +344,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 									:clue="incoming.clue"
 									:sealed="incoming.phase === 'locked' && !incoming.clue"
 									:tool="tool"
+									:budget="shown.config.feel.receiveMs"
 									@receiving="(on: boolean) => receiving = on"
 								/>
 								<p v-else-if="incoming?.phase === 'locked'" key="arrived" class="flex items-center gap-2 font-mono text-xs uppercase tracking-widest text-primary" role="status">
@@ -378,6 +380,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 									<GameBoard
 										:ref="(el: unknown) => bind(spec.key, el)"
 										:axes="board.axes"
+										:size="shown.config.grid"
 										:target="spec.target"
 										:flag-team="flagTeam(mode, spec.lane)"
 										:marks="spec.marks"
@@ -417,6 +420,8 @@ onKeyStroke([' ', 'Escape'], (e) => {
 					<GameClueComposer
 						v-if="role.clue !== null && (board.phase === 'play' || board.phase === 'replacement') && shown.status === 'playing'"
 						:axes="board.axes"
+						:limits="{ words: shown.config.clueWords, length: shown.config.clueLength, grid: shown.config.grid }"
+						:send-ms="shown.config.feel.sendMs"
 						:open="actions.includes('clue')"
 						:phase="myClue?.phase"
 						:clue="myClue?.clue ?? null"

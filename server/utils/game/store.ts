@@ -5,6 +5,7 @@ import { GameError } from '../../../shared/errors'
 import { seatCount } from '../../../shared/game'
 import type { MatchCommand, Player, RoomCommand, RoomView } from '../../../shared/rooms'
 import type { Db, Tx } from '../api'
+import { defaultSettings, matchConfig, type Current } from '../../../shared/settings'
 import { matchView, startMatch, submit, synchronize, type Match } from './match'
 import { activeMs, changes, type GameEvent } from './telemetry'
 
@@ -28,16 +29,20 @@ function record(tx: Tx, g: Game, events: GameEvent[], now: number, writes: Write
 	}))))
 }
 
-/** A player is present while their session is live and was heard from in the last 15 seconds. */
-export function isOnline(seen: Date | null, expires: Date | null, now: number) {
-	return !!seen && !!expires && seen.getTime() > now - 15_000 && expires.getTime() > now
+// The store takes the settings in force as input, so it never reads the database for them.
+const shipped: Current = { version: null, values: defaultSettings }
+const offlineMs = (current: Current) => current.values.presence.offline * 1000
+
+/** A player is present while their session is live and was heard from within the offline limit. */
+export function isOnline(seen: Date | null, expires: Date | null, now: number, offline = offlineMs(shipped)) {
+	return !!seen && !!expires && seen.getTime() > now - offline && expires.getTime() > now
 }
 
 /**
  * Every query a room or match needs, sent together. Locking takes the room row first; the rest run after it.
  * `self` is the player making the request: present by definition, while their heartbeat is written alongside.
  */
-async function load(q: Tx | Db, target: Target, lock: boolean, self?: string, actionId?: string): Promise<Loaded | undefined> {
+async function load(q: Tx | Db, target: Target, lock: boolean, current: Current, self?: string, actionId?: string): Promise<Loaded | undefined> {
 	const ids = 'roomId' in target ? [target.roomId]
 		: 'gameId' in target ? q.select({ id: game.roomId }).from(game).where(eq(game.id, target.gameId))
 		: q.select({ id: roomMember.roomId }).from(roomMember).where(eq(roomMember.userId, target.memberId))
@@ -60,7 +65,7 @@ async function load(q: Tx | Db, target: Target, lock: boolean, self?: string, ac
 	if (lock) for (const g of [row.g, requested[0]]) if (g) recorded.set(g, structuredClone(g.state))
 	const now = Date.now()
 	const members = roster.map(({ banned, banExpires, seen, expires, ...member }) => ({
-		...member, banned: banned && (!banExpires || banExpires.getTime() > now), online: member.userId === self || isOnline(seen, expires, now),
+		...member, banned: banned && (!banExpires || banExpires.getTime() > now), online: member.userId === self || isOnline(seen, expires, now, offlineMs(current)),
 	}))
 	return { r: row.r, g: requested[0] ?? row.g ?? undefined, members, players, prior: prior[0] }
 }
@@ -97,9 +102,9 @@ function roomView(l: Loaded, userId: string, now: number): RoomView {
  * Lock-free read. Returns `undefined` when the read would change something (a deadline is due,
  * presence changes the match, a banned member must leave); the caller then takes the locked path.
  */
-export async function peek(q: Db, userId: string, req: PlayRequest) {
+export async function peek(q: Db, userId: string, req: PlayRequest, inForce = shipped) {
 	const target: Target = req.resource === 'games' ? { gameId: req.id } : req.id ? { roomId: req.id } : { memberId: userId }
-	const l = await load(q, target, false, userId)
+	const l = await load(q, target, false, inForce, userId)
 	const now = Date.now()
 	if (!l) {
 		if (req.resource === 'games') throw new GameError('GAME_NOT_FOUND')
@@ -167,8 +172,8 @@ function settle(tx: Tx, l: Loaded, now: number, notices: Notice[], writes: Write
 }
 
 // Timer transitions take the same room lock as every command.
-export async function lockRoom(tx: Tx, id: string, notices: Notice[], recovery = false) {
-	const l = await load(tx, { roomId: id }, true)
+export async function lockRoom(tx: Tx, id: string, notices: Notice[], recovery = false, current = shipped) {
+	const l = await load(tx, { roomId: id }, true, current)
 	if (!l) return
 	const writes: Write[] = []
 	settle(tx, l, Date.now(), notices, writes, recovery)
@@ -186,7 +191,7 @@ async function createRoom(tx: Tx, mode: Room['mode'], hostId: string) {
 }
 
 /** Applies a lobby command; returns false when it changes nothing. */
-function lobby(tx: Tx, userId: string, cmd: RoomCommand, l: Loaded, now: number, notices: Notice[], writes: Write[]) {
+function lobby(tx: Tx, userId: string, cmd: RoomCommand, l: Loaded, now: number, notices: Notice[], writes: Write[], current: Current) {
 	const { r, members } = l
 	const me = members.find(p => p.userId === userId)
 	if (me && cmd.type === 'join') return false
@@ -223,9 +228,10 @@ function lobby(tx: Tx, userId: string, cmd: RoomCommand, l: Loaded, now: number,
 			if (cmd.type === 'rematch' && !r.gameId) throw new GameError('INVALID_PHASE')
 			if (members.length !== capacity || members.some(p => !p.ready || !p.online)) throw new GameError('PLAYERS_NOT_READY')
 			const gameId = crypto.randomUUID()
-			const state = startMatch(r.mode, now, randomInt)
+			// The match copies today's settings and keeps them to its end.
+			const state = startMatch(r.mode, now, randomInt, matchConfig(current.values, current.version))
 			writes.push(
-				tx.insert(game).values({ id: gameId, roomId: r.id, mode: r.mode, state }),
+				tx.insert(game).values({ id: gameId, roomId: r.id, mode: r.mode, state, settingsVersion: current.version }),
 				tx.insert(gamePlayer).values(members.map(p => ({ gameId, seat: p.seat, userId: p.userId }))),
 				tx.insert(gameEvent).values({ gameId, revision: 1, index: 0, at: new Date(now), active: 0, seat: me!.seat, type: 'started', data: { mode: r.mode, axes: state.rules.axes } }),
 			)
@@ -239,7 +245,7 @@ function lobby(tx: Tx, userId: string, cmd: RoomCommand, l: Loaded, now: number,
 }
 
 /** The locked path: every command, and reads that must settle something first. */
-export async function dispatch(tx: Tx, userId: string, req: PlayRequest, notices: Notice[]) {
+export async function dispatch(tx: Tx, userId: string, req: PlayRequest, notices: Notice[], current = shipped) {
 	const cmd = req.command
 	const fingerprint = cmd && createHash('sha256').update(JSON.stringify(req)).digest('hex')
 	let target: Target = req.resource === 'games' ? { gameId: req.id } : req.id ? { roomId: req.id } : { memberId: userId }
@@ -262,7 +268,7 @@ export async function dispatch(tx: Tx, userId: string, req: PlayRequest, notices
 			target = { roomId: found.id }
 		}
 	}
-	const l = await load(tx, target, true, userId, prior ? undefined : cmd?.actionId)
+	const l = await load(tx, target, true, current, userId, prior ? undefined : cmd?.actionId)
 	prior ??= l?.prior
 	if (prior && prior.fingerprint !== fingerprint) throw new GameError('STALE_ACTION')
 	const now = Date.now()
@@ -284,7 +290,7 @@ export async function dispatch(tx: Tx, userId: string, req: PlayRequest, notices
 				submit(g.state, seat, req.command!, now, randomInt)
 				saveGame(tx, l.r, g, l.members, now, notices, writes, seat)
 			} else {
-				changed = lobby(tx, userId, req.command!, l, now, notices, writes)
+				changed = lobby(tx, userId, req.command!, l, now, notices, writes, current)
 			}
 			if (changed) writes.push(tx.insert(receipt).values({ userId, roomId: l.r.id, actionId: cmd.actionId, fingerprint: fingerprint! }))
 		}
@@ -301,6 +307,6 @@ export async function dispatch(tx: Tx, userId: string, req: PlayRequest, notices
 		return match
 	}
 	// A changed lobby is read back in the same round trip as its writes, which run first.
-	const [, fresh] = await Promise.all([Promise.all(writes), writes.length ? load(tx, { roomId: l.r.id }, false, userId) : l])
+	const [, fresh] = await Promise.all([Promise.all(writes), writes.length ? load(tx, { roomId: l.r.id }, false, current, userId) : l])
 	return roomView(fresh ?? l, userId, now)
 }

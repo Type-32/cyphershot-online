@@ -3,6 +3,7 @@ import {relations, sql} from "drizzle-orm";
 import type { Mode } from "../../shared/game";
 import type { Match } from "../utils/game/match";
 import type { EventType } from "../utils/game/telemetry";
+import type { Settings } from "../../shared/settings";
 
 const createdUpdatedAtColumns = {
 	createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
@@ -86,6 +87,8 @@ export const game = pgTable("game", {
 	endedAt: timestamp({ withTimezone: true }),
 	outcome: text(),
 	endReason: text(),
+	/** The settings version the match started on; null before settings existed or while none were saved. */
+	settingsVersion: integer(),
 }, t => [uniqueIndex("unfinished_game").on(t.roomId).where(sql`${t.endedAt} is null`)])
 
 export const gamePlayer = pgTable("game_player", {
@@ -100,6 +103,14 @@ export const receipt = pgTable("receipt", {
 	roomId: uuid().notNull().references(() => room.id),
 	fingerprint: text().notNull(),
 }, t => [primaryKey({ columns: [t.userId, t.actionId] })])
+
+/** Game settings, one row per saved version; the highest version is current. */
+export const settings = pgTable("settings", {
+	version: integer().primaryKey().generatedAlwaysAsIdentity(),
+	values: jsonb().$type<Settings>().notNull(),
+	authorId: text().references(() => user.id, { onDelete: "set null" }),
+	createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+})
 
 // Telemetry
 

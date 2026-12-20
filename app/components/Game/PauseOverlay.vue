@@ -5,10 +5,10 @@ import type { MatchView } from '#shared/rooms'
 
 type Pause = NonNullable<Extract<MatchView, { board: unknown }>['pause']>
 
-const props = defineProps<{ pause: Pause, seat: number, mode: Mode, players: MatchView['players'], serverNow: number }>()
+const props = defineProps<{ pause: Pause, seat: number, mode: Mode, players: MatchView['players'], serverNow: number, window: number }>()
 
-// Backend policy: a missing seat has 120 s from the moment of loss before the match is abandoned.
-const lossWindow = 120_000
+// A missing seat has this match's reconnect window, from the moment of loss, before the match is abandoned.
+const lossWindow = computed(() => props.window)
 const { t } = useI18n()
 const back = useTemplateRef('back')
 

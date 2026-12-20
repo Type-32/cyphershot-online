@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lt, ne, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql, type SQL } from 'drizzle-orm'
 import { getQuery, getRouterParam, readBody, type RequestEvent } from 'nuxt/server'
 import { z } from 'zod'
 import { deleteBody, grantBody, matchPage, matchQuery, type MatchDetail, type MatchRow, type StaffMember } from '../../../shared/admin'
@@ -11,7 +11,7 @@ import { staff } from './staff'
 const gameId = sql.raw('"game"."id"')
 const row = {
 	id: game.id, mode: game.mode, status: game.status, outcome: game.outcome, endReason: game.endReason,
-	startedAt: game.startedAt, endedAt: game.endedAt,
+	startedAt: game.startedAt, endedAt: game.endedAt, settingsVersion: game.settingsVersion,
 	rounds: sql<number>`(${game.state}->'rules'->>'round')::int`,
 	scores: sql<[number, number]>`${game.state}->'rules'->'scores'`,
 	players: sql<string[]>`array(select u.username from game_player p join "user" u on u.id = p."userId" where p."gameId" = ${gameId} order by p.seat)`,
@@ -29,6 +29,7 @@ export async function listMatches(event: RequestEvent): Promise<{ items: MatchRo
 		q.status && eq(game.status, q.status),
 		q.from && gte(game.startedAt, day(q.from) as SQL<Date>),
 		q.to && lt(game.startedAt, sql`${day(q.to)} + interval '1 day'` as SQL<Date>),
+		q.version === 0 ? isNull(game.settingsVersion) : q.version && eq(game.settingsVersion, q.version),
 	].filter((part): part is SQL => !!part))
 	const [items, [count]] = await Promise.all([
 		db.select(row).from(game).where(where).orderBy(desc(game.startedAt)).limit(matchPage).offset((q.page - 1) * matchPage),
@@ -42,7 +43,7 @@ export async function getMatch(event: RequestEvent): Promise<MatchDetail> {
 	await staff(event)
 	const id = z.uuid().parse(getRouterParam(event, 'id'))
 	const [[match], players, events, letters] = await Promise.all([
-		db.select(row).from(game).where(eq(game.id, id)),
+		db.select({ ...row, grid: sql<number>`coalesce((${game.state}->'rules'->'config'->>'grid')::int, 6)` }).from(game).where(eq(game.id, id)),
 		db.select({ seat: gamePlayer.seat, username: user.username, userId: user.id }).from(gamePlayer).innerJoin(user, eq(user.id, gamePlayer.userId)).where(eq(gamePlayer.gameId, id)).orderBy(asc(gamePlayer.seat)),
 		db.select({ revision: gameEvent.revision, index: gameEvent.index, at: gameEvent.at, active: gameEvent.active, seat: gameEvent.seat, type: gameEvent.type, data: gameEvent.data })
 			.from(gameEvent).where(eq(gameEvent.gameId, id)).orderBy(asc(gameEvent.revision), asc(gameEvent.index)),

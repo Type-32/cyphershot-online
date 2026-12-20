@@ -16,7 +16,7 @@
     },
     "round": {
       "setup": "Briefing",
-      "of": "Round {round} of 3",
+      "of": "Round {round} of {total}",
       "tiebreak": "Tiebreak"
     },
     "setup": {
@@ -53,12 +53,12 @@
     },
     "clue": {
       "title": "Clue",
-      "label": "Clue, up to three words",
-      "placeholder": "up to 3 words",
+      "label": "Clue, up to {count} words",
+      "placeholder": "up to {count} words | 1 word | up to {count} words",
       "avoid": "Not allowed:",
       "scaleWords": "Scale words you cannot use",
-      "count": "no words | 1 of 3 words | {count} of 3 words",
-      "rules": "Remove the struck words: no scale words, no numbers, no single letters A–F.",
+      "count": "no words | 1 of {max} words | {count} of {max} words",
+      "rules": "Remove the struck words: no scale words, no numbers, no single letters A–{last}.",
       "send": "Transmit",
       "sending": "Sending clue",
       "sent": "Sent",
@@ -91,7 +91,7 @@
       "wins": "{team} wins",
       "draw": "Draw",
       "complete": "Mission complete",
-      "of": "{score} of 6 targets found",
+      "of": "{score} of {total} targets found",
       "ranks": ["Rookie", "Field Agent", "Operative", "Handler", "Spymaster", "Legend"],
       "lobby": "Back to lobby"
     },
@@ -149,7 +149,7 @@
         "aborted": "Operation called off"
       },
       "deck": {
-        "coop": "Agents {agents} find {score} of six targets",
+        "coop": "Agents {agents} find {score} of {total} targets",
         "classic": "Red {red}, Blue {blue} after {rounds} rounds of covert exchange"
       },
       "caption": {

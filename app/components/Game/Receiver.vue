@@ -12,6 +12,8 @@ const props = defineProps<{
 	/** Sent but not readable yet (Co-op: until my own clue is sent too). */
 	sealed?: boolean
 	tool: Tool
+	/** Milliseconds to print the whole Morse tape (a setting). */
+	budget: number
 }>()
 const emit = defineEmits<{ receiving: [boolean] }>()
 
@@ -19,7 +21,7 @@ const { t } = useI18n()
 const feedback = useFeedback()
 const calm = useCalm()
 
-const morseBudget = 1800 // ms to print the whole Morse tape
+const morseBudget = props.budget
 const decryptMs = 45 // per letter, left to right
 
 const stage = ref<'idle' | 'morse' | 'cipher' | 'clear'>(props.clue ? 'clear' : 'idle')

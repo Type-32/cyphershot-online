@@ -18,17 +18,27 @@ const cards: Card[] = [
 for (const card of cards) Object.freeze(card)
 export const deck = Object.freeze(cards)
 
-const index = z.int().min(0).max(5)
+/** Row letters, bottom up; a grid has as many as points per side (4–8, set per match). */
+export const rowLetters = 'ABCDEFGH'
+// Bounded by the largest grid; the rules check the match's own size.
+const index = z.int().min(0).max(rowLetters.length - 1)
 export const coords = z.strictObject({ x: index, y: index })
 export type Point = z.infer<typeof coords>
 
 export function coordinateLabel({ x, y }: Point): string {
-	return `${'ABCDEF'[y]}${x + 1}`
+	return `${rowLetters[y]}${x + 1}`
+}
+
+/** A lone row letter of this grid reads as a coordinate, so a clue may not be one. */
+export function isRowLetter(word: string, size: number): boolean {
+	const row = rowLetters.indexOf(word.toUpperCase())
+	return word.length === 1 && row >= 0 && row < size
 }
 
 const actionId = z.uuid()
 const drawId = z.int().positive()
-const round = z.int().min(1).max(4)
+// The dashboard allows up to 9 rounds plus a tiebreak.
+const round = z.int().min(1).max(10)
 export const gameCommand = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('redraw'), actionId, drawId }),
 	z.strictObject({ type: z.literal('accept'), actionId, drawId }),

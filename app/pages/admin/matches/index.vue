@@ -15,7 +15,7 @@ const route = useRoute()
 const router = useRouter()
 // Filters live in the URL, like the range.
 // Selects use 'all' for no filter: a select item cannot hold an empty value.
-const filter = (key: 'mode' | 'status' | 'from' | 'to', none = '') => computed({
+const filter = (key: 'mode' | 'status' | 'from' | 'to' | 'version', none = '') => computed({
 	get: () => (route.query[key] as string | undefined) || none,
 	set: value => void router.replace({ query: { ...route.query, [key]: value && value !== none ? value : undefined, page: undefined } }),
 })
@@ -23,6 +23,7 @@ const mode = filter('mode', 'all')
 const status = filter('status', 'all')
 const from = filter('from')
 const to = filter('to')
+const version = filter('version')
 const page = computed({
 	get: () => Number(route.query.page) || 1,
 	set: value => void router.replace({ query: { ...route.query, page: value > 1 ? value : undefined } }),
@@ -32,6 +33,7 @@ const query = computed(() => ({
 	status: status.value === 'all' ? undefined : status.value,
 	from: from.value || undefined,
 	to: to.value || undefined,
+	version: version.value || undefined,
 	page: page.value,
 }))
 const { data, status: loading, refresh } = await useFetch<{ items: MatchRow[], total: number }>('/api/v1/admin/matches', { query })
@@ -67,6 +69,7 @@ const columns = computed<TableColumn<MatchRow>[]>(() => [
 	{ accessorKey: 'rounds', header: t('admin.matches.rounds') },
 	{ accessorKey: 'durationMs', header: t('admin.matches.duration'), cell: ({ row }) => f.clock(row.original.durationMs) },
 	{ accessorKey: 'letters', header: t('admin.matches.letters') },
+	{ accessorKey: 'settingsVersion', header: t('admin.matches.version'), cell: ({ row }) => row.original.settingsVersion ?? t('admin.settings.shipped') },
 ])
 
 const confirming = ref(false)
@@ -112,6 +115,7 @@ const statuses = computed(() => [{ label: t('admin.all'), value: 'all' }, ...(['
 					<USelect v-model="status" :items="statuses" :aria-label="t('admin.matches.result')" class="w-36" />
 					<UInput v-model="from" type="date" :aria-label="t('admin.matches.from')" />
 					<UInput v-model="to" type="date" :aria-label="t('admin.matches.to')" />
+					<UInput v-model="version" type="number" min="0" :placeholder="t('admin.matches.version')" :aria-label="t('admin.matches.versionFilter')" class="w-28" />
 				</template>
 				<template #right>
 					<span class="text-sm text-muted">{{ t('admin.matches.total', { count: data?.total ?? 0 }) }}</span>

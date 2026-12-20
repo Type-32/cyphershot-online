@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
 import type { ErrorCode } from '#shared/errors'
+import { isRowLetter, rowLetters } from '#shared/game'
 import type { BoardView } from '#shared/rooms'
 
 const props = defineProps<{
@@ -18,6 +19,10 @@ const props = defineProps<{
 	warn: boolean
 	/** The sent slip is flying to a seat chip that shares its layout id. */
 	holding?: boolean
+	/** This match's clue limits; `grid` decides which lone letters name a row. */
+	limits: { words: number, length: number, grid: number }
+	/** How long the sending sequence lasts. */
+	sendMs: number
 }>()
 const emit = defineEmits<{ send: [string], retry: [], transmitted: [] }>()
 
@@ -39,19 +44,19 @@ let lampTimer: ReturnType<typeof setTimeout> | undefined
 
 const endpoints = computed(() => [...props.axes.x, ...props.axes.y])
 const wordPattern = /\p{L}[\p{L}\p{M}]*/gu
-// Mirrors the server's clue rules: 1–3 words, no digits, no scale word, no lone A–F.
+// Mirrors the server's clue rules: the word limit, no digits, no scale word, no lone row letter.
 const tokens = computed(() => text.value.normalize('NFKC').trim().split(/\s+/).filter(Boolean).map((raw) => {
 	const lower = raw.toLowerCase()
 	const parts = lower.match(wordPattern) ?? []
 	const letters = lower.replace(/[^\p{L}\p{M}]/gu, '')
 	const axis = endpoints.value.find(word => [letters, ...parts].includes(word.toLowerCase())) ?? null
-	const bad = /\p{N}/u.test(raw) || !!axis || parts.some(part => /^[a-f]$/.test(part))
+	const bad = /\p{N}/u.test(raw) || !!axis || parts.some(part => isRowLetter(part, props.limits.grid))
 	return { raw, bad, axis }
 }))
 const words = computed(() => text.value.normalize('NFKC').match(wordPattern)?.length ?? 0)
 const struck = computed(() => tokens.value.some(token => token.bad))
 const flagged = computed(() => tokens.value.flatMap(token => token.axis ? [token.axis] : []))
-const valid = computed(() => words.value >= 1 && words.value <= 3 && text.value.trim().length <= 80 && !struck.value)
+const valid = computed(() => words.value >= 1 && words.value <= props.limits.words && text.value.trim().length <= props.limits.length && !struck.value)
 
 watch(text, (now, before) => {
 	if (now.length <= before.length) return
@@ -65,9 +70,9 @@ watch(text, (now, before) => {
 })
 // The margin bell rings as the last allowed word begins.
 watch(words, (now, before) => {
-	if (now === 3 && before < 3) feedback('bell')
+	if (now === props.limits.words && before < props.limits.words) feedback('bell')
 })
-watch(() => words.value > 3, (over) => {
+watch(() => words.value > props.limits.words, (over) => {
 	if (over) nudging.value = true
 })
 watch(() => props.code, (code) => {
@@ -113,7 +118,7 @@ defineExpose({ focus })
 	<section class="space-y-3" :aria-label="t('game.clue.title')">
 		<h2 class="font-brand text-sm uppercase tracking-[0.2em] text-muted">{{ t('game.clue.title') }}</h2>
 
-		<GameTransmission v-if="transmitting" :text="sent" @done="transmitted" />
+		<GameTransmission v-if="transmitting" :text="sent" :budget="sendMs" @done="transmitted" />
 
 		<motion.div
 			v-else-if="pending || holding"
@@ -159,10 +164,10 @@ defineExpose({ focus })
 						ref="input"
 						v-model="text"
 						variant="none"
-						:maxlength="80"
-						:placeholder="t('game.clue.placeholder')"
-						:aria-label="t('game.clue.label')"
-						:aria-invalid="struck || words > 3"
+						:maxlength="limits.length"
+						:placeholder="t('game.clue.placeholder', { count: limits.words }, limits.words)"
+						:aria-label="t('game.clue.label', { count: limits.words })"
+						:aria-invalid="struck || words > limits.words"
 						:disabled="locked"
 						size="xl"
 						class="w-full"
@@ -185,13 +190,13 @@ defineExpose({ focus })
 				<span v-for="(token, i) in tokens" :key="i" :class="{ 'text-error line-through decoration-2': token.bad }">{{ token.raw }}</span>
 			</p>
 			<div class="flex items-center justify-between gap-3">
-				<span class="flex items-center gap-2 font-mono text-xs" :class="words > 3 ? 'text-error' : 'text-muted'" aria-live="polite">
+				<span class="flex items-center gap-2 font-mono text-xs" :class="words > limits.words ? 'text-error' : 'text-muted'" aria-live="polite">
 					<span class="flex gap-1" aria-hidden="true">
-						<span v-for="i in 3" :key="i" class="relative size-2 rounded-full ring-1 ring-current">
+						<span v-for="i in limits.words" :key="i" class="relative size-2 rounded-full ring-1 ring-current">
 							<motion.span v-if="i <= words" class="absolute inset-0 rounded-full bg-current" :initial="{ scale: 0 }" :animate="{ scale: 1 }" :transition="spring.pop" />
 						</span>
 					</span>
-					{{ t('game.clue.count', { count: words }, words) }}
+					{{ t('game.clue.count', { count: words, max: limits.words }, words) }}
 				</span>
 				<UButton type="submit" icon="i-lucide-radio-tower" :label="t('game.clue.send')" :disabled="locked || !valid">
 					<template #trailing>
@@ -199,7 +204,7 @@ defineExpose({ focus })
 					</template>
 				</UButton>
 			</div>
-			<p v-if="struck" class="text-xs text-error">{{ t('game.clue.rules') }}</p>
+			<p v-if="struck" class="text-xs text-error">{{ t('game.clue.rules', { last: rowLetters[limits.grid - 1] }) }}</p>
 			<p v-if="code" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-error">
 				{{ t(`errors.${code}`) }}
 				<UButton v-if="canRetry" size="xs" variant="link" color="error" :label="t('common.retry')" @click="emit('retry')" />

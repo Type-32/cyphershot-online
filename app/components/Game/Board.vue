@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { motion, type AnimationOptions, type DOMKeyframesDefinition } from 'motion-v'
 import { promiseTimeout } from '@vueuse/core'
-import { coordinateLabel, type Point, type Shot } from '#shared/game'
+import { coordinateLabel, rowLetters, type Point, type Shot } from '#shared/game'
 import type { Team, Tool } from '~/utils/seats'
 
 type Mark = { guess: Point, hit: boolean }
 
 const props = withDefaults(defineProps<{
 	axes: { x: readonly [string, string], y: readonly [string, string] }
+	/** Points per side: this match's grid. */
+	size?: number
 	/** Flag to draw; null when this seat cannot see it. */
 	target?: Point | null
 	flagTeam: Team
@@ -28,7 +30,7 @@ const props = withDefaults(defineProps<{
 	tool?: Tool
 	/** With `aerial`: every shot fired on this board this match. Their craters stay on the photograph. */
 	scars?: readonly Shot[]
-}>(), { target: null, interactive: null, disabled: false, pending: false, beat: null, caption: true, tool: 'gun', scars: () => [] })
+}>(), { size: 6, target: null, interactive: null, disabled: false, pending: false, beat: null, caption: true, tool: 'gun', scars: () => [] })
 
 const emit = defineEmits<{ fire: [point: Point], plant: [point: Point] }>()
 
@@ -46,8 +48,12 @@ const tilt = { speed: [-1200, 1200], angle: [-20, 20] } // drag velocity (px/s) 
 const draw = beat.commit / 1000
 const pulse = beat.minFlight / 1000
 
-const grid = [0, 1, 2, 3, 4, 5] as const
-const points = [5, 4, 3, 2, 1, 0].flatMap(y => grid.map(x => ({ x, y })))
+const last = computed(() => props.size - 1)
+const grid = computed(() => Array.from({ length: props.size }, (_, i) => i))
+// Top row first, so tab order and reading order follow the drawing.
+const points = computed(() => grid.value.toReversed().flatMap(y => grid.value.map(x => ({ x, y }))))
+/** One grid step, in % of the field: the size of a point's click target. */
+const cell = computed(() => `${100 / last.value}%`)
 // On the aerial sight everything is placed through the scope's lens (utils/lens.ts), as the shader bends the photograph.
 const lensK = computed(() => props.skin === 'aerial' ? lensStrength[props.tool] : 0)
 /** A spot of the field (fractions from the top left) as CSS position, through the lens. */
@@ -56,17 +62,19 @@ function place(fx: number, fy: number) {
 	return { left: `${x * 100}%`, top: `${y * 100}%` }
 }
 // Grid lines bow with the lens: each drawn through 17 lensed points.
-const lines = computed(() => grid.flatMap(i => [false, true].map((across) => {
+const lines = computed(() => grid.value.flatMap(i => [false, true].map((across) => {
 	const points = Array.from({ length: 17 }, (_, s) => {
-		const [x, y] = lensed(across ? s / 16 : i / 5, across ? i / 5 : s / 16, lensK.value)
+		const [x, y] = lensed(across ? s / 16 : i / last.value, across ? i / last.value : s / 16, lensK.value)
 		return `${(x * 100).toFixed(2)} ${(y * 100).toFixed(2)}`
 	})
 	return `M${points.join('L')}`
 })))
 const same = (a?: Point | null, b?: Point | null) => !!a && !!b && a.x === b.x && a.y === b.y
-const pos = (p: Point) => place(p.x / 5, (5 - p.y) / 5)
+/** A grid point as field fractions from the top left. */
+const frac = (p: Point) => [p.x / last.value, (last.value - p.y) / last.value] as const
+const pos = (p: Point) => place(...frac(p))
 /** A grid point through the lens, in % of the field. */
-const lensPoint = (p: Point) => lensed(p.x / 5, (5 - p.y) / 5, lensK.value).map(v => v * 100) as [number, number]
+const lensPoint = (p: Point) => lensed(...frac(p), lensK.value).map(v => v * 100) as [number, number]
 
 const cursor = ref<Point>({ x: 0, y: 0 })
 /** Aim: the pinned point. Plant: where the flag was dropped, before confirming. */
@@ -96,11 +104,11 @@ function craters(p: Point): Crater[] {
 		return { dx, dy, big: false }
 	})
 }
-const at = (p: Point, c: Crater) => place(p.x / 5 + c.dx / 100, (5 - p.y) / 5 + c.dy / 100)
+const at = (p: Point, c: Crater) => place(frac(p)[0] + c.dx / 100, frac(p)[1] + c.dy / 100)
 const lens = useTemplateRef<{ impact(x: number, y: number, strength?: number): void, flash(): void, look(x: number, y: number): void }>('lens')
 /** A crater's spot as seen through the lens, on the scope's canvas (the board's square: the field spans 14–94 % across, 6–86 % down). */
 function shake(p: Point, c: Crater, strength: number) {
-	const [x, y] = lensed(p.x / 5 + c.dx / 100, (5 - p.y) / 5 + c.dy / 100, lensK.value)
+	const [x, y] = lensed(frac(p)[0] + c.dx / 100, frac(p)[1] + c.dy / 100, lensK.value)
 	lens.value?.impact(0.14 + 0.8 * x, 0.06 + 0.8 * y, strength)
 }
 /** The scope sways towards the pointer: -1–1 from the lens centre at (0.54, 0.46) of the board's square. */
@@ -138,7 +146,7 @@ const pits = computed(() => {
 	})
 })
 /** Where the pencil note goes: away from the nearest edge. */
-const noteSide = (p: Point) => ({ right: p.x >= 4, below: p.y >= 4 })
+const noteSide = (p: Point) => ({ right: p.x >= last.value - 1, below: p.y >= last.value - 1 })
 
 /** The weapon's own delivery, before the mark lands: about a second. A hit burns on in smoke. */
 async function strike(guess: Point, hit: boolean) {
@@ -208,9 +216,9 @@ function nearest(clientX: number, clientY: number): Point | null {
 	if (!box) return null
 	// Through the lens: the spot under the pointer shows this point of the field.
 	const [fx, fy] = unlensed((clientX - box.left) / box.width, (clientY - box.top) / box.height, lensK.value)
-	const x = Math.round(fx * 5)
-	const y = 5 - Math.round(fy * 5)
-	return x >= 0 && x <= 5 && y >= 0 && y <= 5 ? { x, y } : null
+	const x = Math.round(fx * last.value)
+	const y = last.value - Math.round(fy * last.value)
+	return x >= 0 && x <= last.value && y >= 0 && y <= last.value ? { x, y } : null
 }
 
 function fx(selector: string, keyframes: DOMKeyframesDefinition, options: AnimationOptions) {
@@ -265,7 +273,7 @@ function onKey(event: KeyboardEvent) {
 	const step = steps[event.key]
 	if (!step) return
 	event.preventDefault()
-	cursor.value = { x: Math.min(5, Math.max(0, cursor.value.x + step[0])), y: Math.min(5, Math.max(0, cursor.value.y + step[1])) }
+	cursor.value = { x: Math.min(last.value, Math.max(0, cursor.value.x + step[0])), y: Math.min(last.value, Math.max(0, cursor.value.y + step[1])) }
 	focusCursor()
 }
 
@@ -329,7 +337,7 @@ async function shotLanded({ guess, hit }: Shot) {
 async function flagArrived(point: Point) {
 	if (!calm.value && !same(point, planted)) {
 		for (let i = 0; i < hops; i++) {
-			hopAt.value = { x: Math.floor(Math.random() * 6), y: Math.floor(Math.random() * 6) }
+			hopAt.value = { x: Math.floor(Math.random() * props.size), y: Math.floor(Math.random() * props.size) }
 			feedback('tick')
 			await promiseTimeout(beat.touch * (1 + i / 3)) // each hop slower than the last
 		}
@@ -424,7 +432,7 @@ defineExpose({
 					</g>
 					<motion.path
 						v-if="tracer"
-						:d="`M110 -20Q${(110 + tracer.x * 20) / 2} -40 ${tracer.x * 20} ${(5 - tracer.y) * 20}`"
+						:d="`M110 -20Q${(110 + frac(tracer)[0] * 100) / 2} -40 ${frac(tracer)[0] * 100} ${frac(tracer)[1] * 100}`"
 						class="text-highlighted"
 						stroke-width="0.8"
 						stroke-linecap="round"
@@ -439,15 +447,15 @@ defineExpose({
 					:key="`row-${y}`"
 					class="absolute right-[calc(100%+0.5rem)] -translate-y-1/2 font-mono text-xs transition-colors"
 					:class="guides && cursor.y === y ? 'text-primary' : ink"
-					:style="{ top: `${(5 - y) * 20}%` }"
+					:style="{ top: `${(last - y) * 100 / last}%` }"
 					aria-hidden="true"
-				>{{ 'ABCDEF'[y] }}</span>
+				>{{ rowLetters[y] }}</span>
 				<span
 					v-for="x in grid"
 					:key="`col-${x}`"
 					class="absolute top-[calc(100%+0.35rem)] -translate-x-1/2 font-mono text-xs transition-colors"
 					:class="guides && cursor.x === x ? 'text-primary' : ink"
-					:style="{ left: `${x * 20}%` }"
+					:style="{ left: `${x * 100 / last}%` }"
 					aria-hidden="true"
 				>{{ x + 1 }}</span>
 				<span class="axis-word absolute right-[calc(100%+1.6rem)] bottom-0">{{ axes.y[0] }}</span>
@@ -459,9 +467,9 @@ defineExpose({
 					v-for="p in points"
 					:key="`${p.x}-${p.y}`"
 					type="button"
-					class="group absolute flex size-[20%] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none"
+					class="group absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none"
 					:class="live ? 'cursor-crosshair' : 'cursor-default'"
-					:style="pos(p)"
+					:style="{ ...pos(p), width: cell, height: cell }"
 					:data-x="p.x"
 					:data-y="p.y"
 					:tabindex="same(p, cursor) ? 0 : -1"

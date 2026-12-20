@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { gameCommand, type Mode, type PlayerGameView } from './game'
+import type { ClientConfig } from './settings'
 
 const actionId = z.uuid()
 export const roomCommand = z.discriminatedUnion('type', [
@@ -28,7 +29,7 @@ export type RoomView = {
 }
 export type BoardView = Omit<PlayerGameView, 'actions'> & { actions: MatchCommand['type'][] }
 export type MatchView = {
-	id: string, roomId: string, revision: number, serverTime: number, players: Player[], seat: number,
+	id: string, roomId: string, revision: number, serverTime: number, players: Player[], seat: number, config: ClientConfig,
 } & ({ status: 'abandoned', reason: EndReason, responsible: number | null } | {
 	status: 'playing' | 'finished', warnAt: number | null, inactiveAt: number | null,
 	board: BoardView,

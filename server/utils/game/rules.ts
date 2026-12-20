@@ -1,5 +1,6 @@
 import { GameError } from '../../../shared/errors'
-import { deck, roles, seatCount, type GameCommand, type Lane, type Mode, type PlayerGameView, type Point, type Shot } from '../../../shared/game'
+import { isRowLetter, roles, seatCount, type GameCommand, type Lane, type Mode, type PlayerGameView, type Point, type Shot } from '../../../shared/game'
+import { legacyConfig, type MatchConfig } from '../../../shared/settings'
 
 type Random = (max: number) => number
 interface Attempt {
@@ -20,7 +21,12 @@ export interface Rules {
 	scores: [number, number]
 	history: Shot[]
 	outcome: PlayerGameView['outcome']
+	/** The settings this match started with; absent on matches from before settings existed. */
+	config?: MatchConfig
 }
+
+// A config copied by an older build may miss newer keys; those matches play on the original values for them.
+export const configOf = (state: Rules): MatchConfig => state.config ? { ...legacyConfig, ...state.config } : legacyConfig
 
 const lanes = [0, 1] as const
 
@@ -30,27 +36,27 @@ function roleFor(mode: Mode, seat: number) {
 	return role
 }
 
-function drawAxes(random: Random) {
-	const x = random(deck.length)
+function drawAxes(random: Random, cards: MatchConfig['cards']) {
+	const x = random(cards.length)
 	// Draw without replacement, including when a deterministic RNG always returns zero.
-	const y = random(deck.length - 1)
-	return { x: deck[x]!, y: deck[y < x ? y : y + 1]! }
+	const y = random(cards.length - 1)
+	return { x: cards[x]!, y: cards[y < x ? y : y + 1]! }
 }
 
-function target(random: Random): Point {
-	return { x: random(6), y: random(6) }
+function target(random: Random, size: number): Point {
+	return { x: random(size), y: random(size) }
 }
 
 /** A new flag after a hit: any point but the one just found, so the move is always visible. */
-function relocate(random: Random, old: Point): Point {
-	const i = random(35)
-	const cell = i < old.y * 6 + old.x ? i : i + 1
-	return { x: cell % 6, y: Math.floor(cell / 6) }
+function relocate(random: Random, old: Point, size: number): Point {
+	const i = random(size * size - 1)
+	const cell = i < old.y * size + old.x ? i : i + 1
+	return { x: cell % size, y: Math.floor(cell / size) }
 }
 
-export function createRules(mode: Mode, random: Random): Rules {
+export function createRules(mode: Mode, random: Random, config: MatchConfig = legacyConfig): Rules {
 	return {
-		mode, phase: 'setup', axes: drawAxes(random), drawId: 1, accepted: [], round: 0,
+		mode, phase: 'setup', axes: drawAxes(random, config.cards), drawId: 1, accepted: [], round: 0, config,
 		lanes: [
 			{ target: null, clue: null, guess: null, marks: [] },
 			{ target: null, clue: null, guess: null, marks: [] }
@@ -59,17 +65,17 @@ export function createRules(mode: Mode, random: Random): Rules {
 	}
 }
 
-function normalizeClue(input: string, axes: Rules['axes']): string {
+function normalizeClue(input: string, axes: Rules['axes'], config: MatchConfig): string {
 	const clue = input.normalize('NFKC').trim().replace(/\s+/gu, ' ')
 	const lower = clue.toLowerCase()
 	const words = lower.match(/\p{L}[\p{L}\p{M}]*/gu)
-	if (!words || words.length > 3 || clue.length > 80 || /\p{N}/u.test(input) || /[\p{N}\p{C}]/u.test(clue)) {
+	if (!words || words.length > config.clueWords || clue.length > config.clueLength || /\p{N}/u.test(input) || /[\p{N}\p{C}]/u.test(clue)) {
 		throw new GameError('INVALID_CLUE')
 	}
 	const endpoints = [...axes.x, ...axes.y].map(word => word.toLowerCase())
 	// Check both sides of punctuation and also words disguised as e.g. "h.o.t".
 	const joined = lower.replace(/[^\p{L}\p{M} ]/gu, '').split(' ')
-	if (words.some(word => /^[a-f]$/.test(word) || endpoints.includes(word)) || joined.some(word => endpoints.includes(word))) {
+	if (words.some(word => isRowLetter(word, config.grid) || endpoints.includes(word)) || joined.some(word => endpoints.includes(word))) {
 		throw new GameError('INVALID_CLUE')
 	}
 	return clue
@@ -118,10 +124,12 @@ function resolve(state: Rules, lane: Lane) {
 
 function finishRound(state: Rules, random: Random) {
 	const [red, blue] = state.scores
-	if (state.round >= 3) {
+	const { rounds, tiebreak } = configOf(state)
+	if (state.round >= rounds) {
 		if (state.mode === 'coop') state.outcome = 'coop'
 		else if (red !== blue) state.outcome = red > blue ? 'red' : 'blue'
-		else if (state.round === 4) state.outcome = 'draw'
+		// A tie after the last round gets one tiebreak round, if switched on; a tie after that is a draw.
+		else if (!tiebreak || state.round > rounds) state.outcome = 'draw'
 	}
 	if (state.outcome) {
 		state.phase = 'finished'
@@ -134,7 +142,7 @@ function finishRound(state: Rules, random: Random) {
 			attempt.target = null
 			state.phase = 'replacement'
 		} else {
-			attempt.target = relocate(random, attempt.target!)
+			attempt.target = relocate(random, attempt.target!, configOf(state).grid)
 			attempt.marks = []
 		}
 	}
@@ -148,7 +156,7 @@ export function applyMove(state: Rules, seat: number, command: GameCommand, rand
 		if (command.drawId !== state.drawId) throw new GameError('STALE_ACTION')
 		if (state.phase !== 'setup') throw new GameError('INVALID_PHASE')
 		if (command.type === 'redraw') {
-			state.axes = drawAxes(random)
+			state.axes = drawAxes(random, configOf(state).cards)
 			state.drawId++
 			state.accepted = []
 			return
@@ -156,13 +164,14 @@ export function applyMove(state: Rules, seat: number, command: GameCommand, rand
 		if (state.accepted.includes(seat)) throw new GameError('ALREADY_SUBMITTED')
 		state.accepted = [...state.accepted, seat]
 		if (state.accepted.length === seatCount(state.mode)) {
-			for (const attempt of state.lanes) attempt.target = target(random)
+			for (const attempt of state.lanes) attempt.target = target(random, configOf(state).grid)
 			startRound(state)
 		}
 		return
 	}
 
 	if (command.round !== state.round) throw new GameError('STALE_ACTION')
+	if ('point' in command && Math.max(command.point.x, command.point.y) >= configOf(state).grid) throw new GameError('INVALID_COORDINATE')
 	if (command.type === 'flag') {
 		if (state.mode !== 'classic' || role.guess === null) throw new GameError('INVALID_ROLE')
 		const defence = state.lanes[role.visible]
@@ -179,7 +188,7 @@ export function applyMove(state: Rules, seat: number, command: GameCommand, rand
 	if (attempt[command.type] !== null) throw new GameError('ALREADY_SUBMITTED')
 	if (state.phase !== 'play') throw new GameError('INVALID_PHASE')
 	if (command.type === 'clue') {
-		attempt.clue = normalizeClue(command.clue, state.axes)
+		attempt.clue = normalizeClue(command.clue, state.axes, configOf(state))
 		return
 	}
 	if (!canGuess(state, attempt)) throw new GameError('INVALID_PHASE')

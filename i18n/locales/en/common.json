@@ -12,7 +12,8 @@
     "title": "Sound and effects",
     "sound": "Sound",
     "vibration": "Vibration",
-    "reduce": "Reduce effects"
+    "reduce": "Reduce effects",
+    "volume": "Volume · {value}%"
   },
   "common": {
     "retry": "Retry",
@@ -77,7 +78,7 @@
     "FLAG_PLACEMENT_DENIED": "You cannot move your flag now.",
     "INVALID_INPUT": "Something in that request was not valid.",
     "INVALID_COORDINATE": "That point is off the grid.",
-    "INVALID_CLUE": "Clues are one to three words, with no scale words, letters A–F on their own, or numbers.",
+    "INVALID_CLUE": "Clues stay within the word limit, with no scale words, numbers, or row letters on their own.",
     "RATE_LIMITED": "Too many attempts. Wait a moment.",
     "INTERNAL_ERROR": "Something went wrong on our side.",
     "SERVICE_UNAVAILABLE": "Can't reach the server. Your input is kept.",

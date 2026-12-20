@@ -35,10 +35,11 @@ const seats = computed(() => Array.from({ length: seatCount(mode.value) }, (_, s
 	}
 }))
 
-const pips = computed(() => Math.max(3, board.value.round))
+const rounds = computed(() => props.view.config.rounds)
+const pips = computed(() => Math.max(rounds.value, board.value.round))
 const teams = computed(() => {
 	const score = board.value.score
-	if ('coop' in score) return [{ team: 'coop' as const, score: score.coop, total: 6, phase: null }]
+	if ('coop' in score) return [{ team: 'coop' as const, score: score.coop, total: 2 * rounds.value, phase: null }]
 	return (['red', 'blue'] as const).map((team, lane) => {
 		const phase = board.value.attempts.find(a => a.lane === (lane as Lane))?.phase
 		return { team, score: score[team], total: pips.value, phase: phase && board.value.phase === 'play' ? publicPhase[phase] : null }
@@ -49,7 +50,7 @@ const publicPhase = { clue: 'writing', locked: 'aiming', aiming: 'aiming', resol
 const roundLabel = computed(() => {
 	const round = board.value.round
 	if (board.value.phase === 'setup') return t('game.round.setup')
-	return round > 3 ? t('game.round.tiebreak') : t('game.round.of', { round })
+	return round > rounds.value ? t('game.round.tiebreak') : t('game.round.of', { round, total: rounds.value })
 })
 </script>
 

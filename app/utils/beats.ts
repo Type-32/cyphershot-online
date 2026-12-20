@@ -41,7 +41,7 @@ export function diffViews(prev: MatchView, next: MatchView): Beat[] {
 		if (target && (old?.target?.x !== target.x || old.target.y !== target.y)) beats.push({ type: 'flagReplaced', lane: attempt.lane, point: target })
 	}
 
-	if (after.round > before.round && after.round > 1) beats.push({ type: 'roundAdvanced', round: after.round, tiebreak: after.round === 4 })
+	if (after.round > before.round && after.round > 1) beats.push({ type: 'roundAdvanced', round: after.round, tiebreak: after.round > next.config.rounds })
 
 	for (const attempt of after.attempts) {
 		const old = before.attempts.find(item => item.id === attempt.id && item.lane === attempt.lane)
