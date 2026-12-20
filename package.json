@@ -22,6 +22,7 @@
     "@pinia/colada": "^2.0.3",
     "@pinia/colada-nuxt": "1.2.1",
     "@pinia/nuxt": "1.0.4",
+    "@tanstack/charts": "^1.5.1",
     "@type32/nuxt-cs-utils": "2.2.2",
     "@type32/nuxt-ui-extras": "^0.1.3",
     "@vercel/blob": "^2.9.0",

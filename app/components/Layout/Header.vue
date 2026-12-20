@@ -7,7 +7,10 @@ const title = useRuntimeConfig().public.siteName || 'CypherShot'
 
 const menu = computed<DropdownMenuItem[][]>(() => [
 	[{ label: user.value?.username, type: 'label' }],
-	[{ label: t('nav.account'), icon: 'i-lucide-id-card', to: '/account' }],
+	[
+		{ label: t('nav.account'), icon: 'i-lucide-id-card', to: '/account' },
+		...(user.value && satisfies(user.value, { minRole: 'moderator' }) ? [{ label: t('admin.title'), icon: 'i-lucide-chart-line', to: '/admin' }] : []),
+	],
 	[{ label: t('nav.signOut'), icon: 'i-lucide-log-out', color: 'error', onSelect: signOut }],
 ])
 </script>
