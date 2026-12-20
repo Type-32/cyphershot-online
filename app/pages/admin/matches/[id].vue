@@ -33,7 +33,7 @@ const sections = computed<Section[]>(() => {
 		const since = (from: number | null) => e.active != null && from != null ? e.active - from : null
 		switch (e.type) {
 			case 'round':
-				all.push({ key: `round-${d.round}`, title: d.round > 3 ? t('game.round.tiebreak') : t('game.paper.round', { round: d.round }), lines: [] })
+				all.push({ key: `round-${d.round}`, title: t('game.paper.round', { round: d.round }), lines: [] })
 				roundAt = e.active
 				clueAt = [null, null]
 				line.text = t('admin.replay.events.round', { flags: (d.targets as (Point | null)[]).map(p => p ? coordinateLabel(p) : '—').join(', ') })

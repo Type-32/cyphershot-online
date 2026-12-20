@@ -1,9 +1,9 @@
 import { GameError } from '../../../shared/errors'
 import { seatCount, type Mode } from '../../../shared/game'
 import type { Absence, BoardView, EndReason, MatchCommand, MatchView, Player } from '../../../shared/rooms'
-import { actions, applyMove, createRules, project, type Rules } from './rules'
+import { clientConfig, legacyConfig, type MatchConfig } from '../../../shared/settings'
+import { actions, applyMove, configOf, createRules, project, type Rules } from './rules'
 
-const timeout = 120_000
 export type Match = {
 	rules: Rules
 	owedSince: (number | null)[]
@@ -17,9 +17,9 @@ export type Match = {
 	pausedTotal?: number
 }
 
-export function startMatch(mode: Mode, now: number, random: (max: number) => number): Match {
+export function startMatch(mode: Mode, now: number, random: (max: number) => number, config: MatchConfig = legacyConfig): Match {
 	return {
-		rules: createRules(mode, random), owedSince: Array(seatCount(mode)).fill(now),
+		rules: createRules(mode, random, config), owedSince: Array(seatCount(mode)).fill(now),
 		pausedAt: null, pauseId: 0, missing: [], votes: [], end: null, startedAt: now, pausedTotal: 0,
 	}
 }
@@ -45,7 +45,7 @@ export function synchronize(m: Match, now: number, online: boolean[], banned: nu
 		return true
 	}
 	if (recovery) {
-		m.missing = online.map((_, seat) => ({ seat, reason: 'offline', deadline: now + timeout }))
+		m.missing = online.map((_, seat) => ({ seat, reason: 'offline', deadline: now + configOf(m.rules).reconnectMs }))
 		changeVoters(m, now)
 		return true
 	}
@@ -65,9 +65,10 @@ export function synchronize(m: Match, now: number, online: boolean[], banned: nu
 			continue
 		}
 		const since = m.owedSince[seat]
-		const inactive = m.pausedAt === null && since != null && now >= since + timeout
+		const { inactivityMs, reconnectMs } = configOf(m.rules)
+		const inactive = m.pausedAt === null && since != null && now >= since + inactivityMs
 		if (!connected || inactive) {
-			m.missing.push({ seat, reason: connected ? 'inactive' : 'offline', deadline: now + timeout })
+			m.missing.push({ seat, reason: connected ? 'inactive' : 'offline', deadline: now + reconnectMs })
 			changed = true
 		}
 	}
@@ -110,18 +111,19 @@ export function submit(m: Match, seat: number, cmd: MatchCommand, now: number, r
 }
 
 export function matchView(m: Match, id: string, roomId: string, revision: number, players: Player[], seat: number, serverTime: number): MatchView {
-	const base = { id, roomId, revision, players, seat, serverTime }
+	const config = configOf(m.rules)
+	const base = { id, roomId, revision, players, seat, serverTime, config: clientConfig(config) }
 	if (m.end) return { ...base, status: 'abandoned', ...m.end }
 	const board: BoardView = project(m.rules, seat)
 	const pause = m.pausedAt === null ? null : {
-		id: m.pauseId, showAt: m.pausedAt + 5000, votes: m.votes, missing: m.missing,
+		id: m.pauseId, showAt: m.pausedAt + config.pauseDelayMs, votes: m.votes, missing: m.missing,
 	}
 	// The real actions stay listed, so the client keeps what the player selected; it disables them while paused.
 	if (pause) board.actions = [...board.actions, pause.missing.some(p => p.seat === seat) ? 'return' : 'abandon-vote']
 	const since = pause ? null : m.owedSince[seat]
 	return {
 		...base, status: m.rules.outcome ? 'finished' : 'playing', board, pause,
-		warnAt: since == null ? null : since + 90_000,
-		inactiveAt: since == null ? null : since + timeout,
+		warnAt: since == null ? null : since + config.warningMs,
+		inactiveAt: since == null ? null : since + config.inactivityMs,
 	}
 }

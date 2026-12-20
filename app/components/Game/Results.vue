@@ -2,7 +2,7 @@
 import { coordinateLabel, roles, type Shot } from '#shared/game'
 import type { BoardView, Player } from '#shared/rooms'
 
-const props = defineProps<{ board: BoardView, players: Player[], gameId: string }>()
+const props = defineProps<{ board: BoardView, players: Player[], gameId: string, rounds: number }>()
 defineEmits<{ dismiss: [] }>()
 
 const { t } = useI18n()
@@ -16,9 +16,14 @@ const name = (seat: number) => props.players.find(p => p.seat === seat)?.usernam
 // Co-op is judged by its shared score; Classic by who won.
 const grade = computed(() => {
 	if (outcome.value !== 'coop') return outcome.value === 'draw' ? 'draw' : 'win'
-	const score = coopScore.value
-	return score === 6 ? 'perfect' : score >= 4 ? 'strong' : score >= 2 ? 'fair' : 'poor'
+	// Thresholds as shares of the targets, so they hold for any number of rounds.
+	const share = coopScore.value / targets.value
+	return share === 1 ? 'perfect' : share >= 2 / 3 ? 'strong' : share >= 1 / 3 ? 'fair' : 'poor'
 })
+/** Co-op targets in the match: two per round. */
+const targets = computed(() => 2 * props.rounds)
+/** Rank stamp, Rookie to Legend, scaled to the share of targets found. */
+const rank = computed(() => Math.min(5, Math.max(0, Math.ceil(coopScore.value / targets.value * 6) - 1)))
 const picture = computed(() => ({
 	perfect: 'crowd', win: 'crowd', strong: 'bombers', fair: 'bombers', poor: 'aerial', draw: 'aerial',
 } as const)[grade.value])
@@ -29,7 +34,7 @@ const headline = computed(() => grade.value === 'win'
 const deck = computed(() => {
 	if (outcome.value === 'coop') {
 		const agents = roles.coop.map((_, seat) => name(seat)).join(t('game.paper.and'))
-		return t('game.paper.deck.coop', { agents, score: coopScore.value })
+		return t('game.paper.deck.coop', { agents, score: coopScore.value, total: targets.value })
 	}
 	const score = props.board.score as { red: number, blue: number }
 	return t('game.paper.deck.classic', { red: score.red, blue: score.blue, rounds: props.board.round })
@@ -52,8 +57,8 @@ const report = computed(() => {
 const teams = computed(() => {
 	const score = props.board.score
 	return 'coop' in score
-		? [{ team: 'coop' as const, score: score.coop, total: 6 }]
-		: (['red', 'blue'] as const).map(team => ({ team, score: score[team], total: Math.max(3, props.board.round) }))
+		? [{ team: 'coop' as const, score: score.coop, total: targets.value }]
+		: (['red', 'blue'] as const).map(team => ({ team, score: score[team], total: Math.max(props.rounds, props.board.round) }))
 })
 
 onMounted(() => lobby.value?.$el?.focus())
@@ -69,7 +74,7 @@ onMounted(() => lobby.value?.$el?.focus())
 		<p class="mb-2 font-bold uppercase tracking-widest text-xs">{{ t('game.paper.byline') }}</p>
 		<div class="sm:columns-2 sm:gap-5">
 			<p v-for="item in report" :key="item.round" class="mb-2 break-inside-avoid">
-				<span class="font-bold">{{ item.round > 3 ? t('game.round.tiebreak') : t('game.paper.round', { round: item.round }) }}.</span>
+				<span class="font-bold">{{ item.round > rounds ? t('game.round.tiebreak') : t('game.paper.round', { round: item.round }) }}.</span>
 				{{ item.lines.join(' ') }}
 			</p>
 		</div>
@@ -86,7 +91,7 @@ onMounted(() => lobby.value?.$el?.focus())
 			</div>
 			<div v-if="outcome === 'coop'" class="mt-4 flex flex-col items-center gap-1 text-center">
 				<p class="font-news text-xs uppercase tracking-widest">{{ t('game.paper.citation') }}</p>
-				<FxStamp :label="t(`game.results.ranks.${Math.max(0, coopScore - 1)}`)" color="ink" :tilt="6" />
+				<FxStamp :label="t(`game.results.ranks.${rank}`)" color="ink" :tilt="6" />
 			</div>
 		</template>
 

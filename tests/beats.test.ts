@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import type { BoardView, MatchView } from '../shared/rooms'
 import type { Shot } from '../shared/game'
 import { diffViews } from '../app/utils/beats'
+import { clientConfig, legacyConfig } from '../shared/settings'
 
 type Playing = Extract<MatchView, { board: BoardView }>
 type Attempt = BoardView['attempts'][number]
@@ -12,7 +13,7 @@ function attempt(lane: 0 | 1, extra: Partial<Attempt> = {}): Attempt {
 
 function view(board: Partial<BoardView> = {}, extra: Partial<Playing> = {}): Playing {
 	return {
-		id: 'g1', roomId: 'r1', revision: 1, serverTime: 0, players: [], seat: 1,
+		id: 'g1', roomId: 'r1', revision: 1, serverTime: 0, players: [], seat: 1, config: clientConfig(legacyConfig),
 		status: 'playing', warnAt: null, inactiveAt: null, pause: null,
 		board: {
 			mode: 'classic', phase: 'play', axes: { x: ['Cold', 'Hot'], y: ['Soft', 'Hard'] }, drawId: 1, accepted: [0, 1, 2, 3], replacing: [],

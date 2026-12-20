@@ -12,7 +12,8 @@
     "title": "Sound and effects",
     "sound": "Sound",
     "vibration": "Vibration",
-    "reduce": "Reduce effects"
+    "reduce": "Reduce effects",
+    "volume": "Volume · {value}%"
   },
   "common": {
     "retry": "Retry",

@@ -9,6 +9,7 @@ const items = computed<NavigationMenuItem[][]>(() => [[
 	{ label: t('admin.nav.matches'), icon: 'i-lucide-swords', to: '/admin/matches' },
 	{ label: t('admin.nav.words'), icon: 'i-lucide-whole-word', to: '/admin/words' },
 	{ label: t('admin.nav.feedback'), icon: 'i-lucide-mail', to: '/admin/feedback' },
+	{ label: t('admin.nav.settings'), icon: 'i-lucide-sliders-horizontal', to: '/admin/settings' },
 	{ label: t('admin.nav.access'), icon: 'i-lucide-shield-check', to: '/admin/access' },
 ], [
 	{ label: t('admin.nav.back'), icon: 'i-lucide-arrow-left', to: '/play' },

@@ -5,11 +5,12 @@ import { eq } from 'drizzle-orm'
 import * as schema from '../server/db/schema'
 import { dispatch, lockRoom, peek, type PlayRequest } from '../server/utils/game/store'
 import type { MatchView, RoomView } from '../shared/rooms'
+import { defaultSettings } from '../shared/settings'
 
 const pg = new PGlite()
 const db = drizzle(pg, { schema })
 const uuid = () => crypto.randomUUID()
-const ids = ['one', 'two', 'three', 'four', 'five', 'six']
+const ids = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']
 const withoutTime = (view: unknown) => JSON.parse(JSON.stringify(view, (key, value) => key === 'serverTime' ? undefined : value))
 
 beforeAll(async () => {
@@ -71,6 +72,23 @@ test('join capacity, idempotency, host transfer, and rematch use the migrated co
 	await db.transaction(tx => lockRoom(tx, id, []))
 	expect(await send('three', { resource: 'rooms' })).toMatchObject({ status: 'lobby', hostId: 'three' })
 	expect(await send('three', { resource: 'games', id: next.gameId! })).toMatchObject({ status: 'abandoned', reason: 'player_banned' })
+})
+
+test('a match records the settings version it started on and keeps those settings to its end', async () => {
+	const [host, guest] = ['seven', 'eight']
+	const v7 = { version: 7, values: { ...defaultSettings, rounds: { count: 2, tiebreak: false } } }
+	const create = { resource: 'rooms', command: { type: 'create', mode: 'coop', actionId: uuid() } } as const
+	const lobby = await db.transaction(tx => dispatch(tx, host, create, [], v7)) as RoomView
+	await send(guest, { resource: 'rooms', command: { type: 'join', code: lobby.code, actionId: uuid() } })
+	for (const actor of [host, guest]) await send(actor, { resource: 'rooms', id: lobby.id, command: { type: 'ready', ready: true, actionId: uuid() } })
+	const started = await db.transaction(tx => dispatch(tx, host, { resource: 'rooms', id: lobby.id, command: { type: 'start', actionId: uuid() } }, [], v7)) as RoomView
+	const [row] = await db.select().from(schema.game).where(eq(schema.game.id, started.gameId!))
+	expect(row).toMatchObject({ settingsVersion: 7, state: { rules: { config: { version: 7, rounds: 2, tiebreak: false } } } })
+	// A newer version in force for later requests does not change the running match.
+	const v8 = { version: 8, values: { ...defaultSettings, rounds: { count: 5, tiebreak: true } } }
+	const view = await db.transaction(tx => dispatch(tx, guest, { resource: 'games', id: started.gameId! }, [], v8)) as MatchView
+	expect(view.config.rounds).toBe(2)
+	await send(host, { resource: 'games', id: started.gameId!, command: { type: 'quit', confirm: true, actionId: uuid() } })
 })
 
 test('an interrupted transaction cannot leave a membership or a receipt behind', async () => {

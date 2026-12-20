@@ -28,7 +28,8 @@ export function coordinateLabel({ x, y }: Point): string {
 
 const actionId = z.uuid()
 const drawId = z.int().positive()
-const round = z.int().min(1).max(4)
+// The dashboard allows up to 9 rounds plus a tiebreak.
+const round = z.int().min(1).max(10)
 export const gameCommand = z.discriminatedUnion('type', [
 	z.strictObject({ type: z.literal('redraw'), actionId, drawId }),
 	z.strictObject({ type: z.literal('accept'), actionId, drawId }),

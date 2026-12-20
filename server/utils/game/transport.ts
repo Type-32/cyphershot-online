@@ -8,6 +8,8 @@ import { rateLimit } from '../api'
 import { claimControl, identity, readSession, touch } from '../core/useServerAuth'
 import { publish, revoke, type Controller } from '../live'
 import { ensureRecovered } from './clock'
+import type { Current } from '../../../shared/settings'
+import { currentSettings } from '../settings'
 import { dispatch, peek, type Notice, type PlayRequest } from './store'
 
 /** Lock-free session and control check, sent together with the presence write: one round trip. */
@@ -16,13 +18,13 @@ export async function heartbeat(controller: Controller) {
 	if (session.controllerId !== controller.controllerId) throw new GameError('CONTROLLER_REVOKED')
 }
 
-async function locked(userId: string, request: PlayRequest, checked?: Promise<unknown>) {
+async function locked(userId: string, request: PlayRequest, current: Current, checked?: Promise<unknown>) {
 	const notices: Notice[] = []
 	const result = await db.transaction(async tx => {
 		// The session check overlaps the transaction's BEGIN.
 		await checked
 		try {
-			return await dispatch(tx, userId, request, notices)
+			return await dispatch(tx, userId, request, notices, current)
 		} catch (error) {
 			// A refused command must not roll back an already-due timeout.
 			if (error instanceof GameError) return error
@@ -38,25 +40,25 @@ async function execute(event: RequestEvent, request: PlayRequest) {
 	const auth = await identity(event)
 	const controllerId = event.req.headers.get('X-Controller-ID')
 	if (!controllerId) throw new GameError('CONTROLLER_REVOKED')
-	await ensureRecovered()
+	const [, current] = await Promise.all([ensureRecovered(), currentSettings()])
 	const checked = heartbeat({ ...auth, controllerId })
 	if (!request.command) {
-		const seen = peek(db, auth.userId, request)
+		const seen = peek(db, auth.userId, request, current)
 		seen.catch(() => {})
 		await checked
 		const view = await seen
 		if (view !== undefined) return view
 	}
-	return locked(auth.userId, request, checked)
+	return locked(auth.userId, request, current, checked)
 }
 
 /** Claims control for this tab and returns the current room, in one round trip. */
 export async function start(event: RequestEvent) {
 	const auth = await identity(event)
-	await ensureRecovered()
+	const [, current] = await Promise.all([ensureRecovered(), currentSettings()])
 	const controllerId = crypto.randomUUID()
 	const request: PlayRequest = { resource: 'rooms' }
-	const seen = peek(db, auth.userId, request)
+	const seen = peek(db, auth.userId, request, current)
 	seen.catch(() => {})
 	// Daily active players. Sent alongside the claim, so it adds no round trip; a failure never blocks play.
 	const day = db.insert(userDay).values({ userId: auth.userId, day: new Date().toISOString().slice(0, 10) })
@@ -64,7 +66,7 @@ export async function start(event: RequestEvent) {
 	const [previous] = await Promise.all([claimControl(auth, controllerId), day])
 	if (previous) revoke(auth.userId, auth.sessionId, previous)
 	const room = await seen
-	return { controllerId, room: room === undefined ? await locked(auth.userId, request) : room }
+	return { controllerId, room: room === undefined ? await locked(auth.userId, request, current) : room }
 }
 
 async function payload(event: RequestEvent, type: string) {

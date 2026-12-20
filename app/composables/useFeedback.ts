@@ -38,7 +38,19 @@ export type Sound = keyof typeof sounds | keyof typeof samples
 
 let context: AudioContext | undefined
 let noise: AudioBuffer | undefined
+let master: GainNode | undefined
 const buffers = new Map<string, AudioBuffer>()
+
+/** Every sound goes through one gain, set to the player's volume (0–1) as it plays. */
+function output(volume: number) {
+	const ctx = audio()
+	if (!master) {
+		master = ctx.createGain()
+		master.connect(ctx.destination)
+	}
+	master.gain.value = volume
+	return master
+}
 
 function audio() {
 	if (!context) {
@@ -51,20 +63,21 @@ function audio() {
 	return context
 }
 
-function playSample(name: keyof typeof samples) {
+function playSample(name: keyof typeof samples, volume: number) {
 	const sample: { slots?: number, stand: keyof typeof sounds } = samples[name]
 	const buffer = buffers.get(name)
-	if (!buffer) return play(sounds[sample.stand])
+	if (!buffer) return play(sounds[sample.stand], volume)
 	const source = audio().createBufferSource()
 	source.buffer = buffer
-	source.connect(context!.destination)
+	source.connect(output(volume))
 	if (!sample.slots) return source.start()
 	const slot = buffer.duration / sample.slots
 	source.start(0, Math.floor(Math.random() * sample.slots) * slot, slot)
 }
 
-function play(voices: Voice[]) {
+function play(voices: Voice[], volume: number) {
 	context = audio()
+	const out = output(volume)
 	const now = context.currentTime
 	for (const [wave, from, to, ms, gain, delay = 0] of voices) {
 		const start = now + delay / 1000
@@ -72,7 +85,7 @@ function play(voices: Voice[]) {
 		const amp = context.createGain()
 		amp.gain.setValueAtTime(gain, start)
 		amp.gain.exponentialRampToValueAtTime(0.0001, end)
-		amp.connect(context.destination)
+		amp.connect(out)
 		if (wave === 'noise') {
 			if (!noise) {
 				noise = context.createBuffer(1, context.sampleRate, context.sampleRate)
@@ -100,7 +113,15 @@ function play(voices: Voice[]) {
 }
 
 export function useFeedbackSettings() {
-	return useLocalStorage('cyphershot:feedback', { sound: true, vibration: true, reduce: false }, { mergeDefaults: true })
+	// `volume`: the player's own choice in %, or null for the dashboard's default.
+	return useLocalStorage('cyphershot:feedback', { sound: true, vibration: true, reduce: false, volume: null as number | null }, { mergeDefaults: true })
+}
+
+/** The volume to play at, 0–1: the player's own, else the dashboard's default. */
+export function useVolume() {
+	const settings = useFeedbackSettings()
+	const shared = usePublicSettings()
+	return computed(() => (settings.value.volume ?? shared.value.volume) / 100)
 }
 
 /** True when the system asks for reduced motion or the player turned on "Reduce effects". */
@@ -113,12 +134,13 @@ export function useCalm() {
 /** One call per named event: plays its sound and vibration. Always paired with a visual response. */
 export function useFeedback() {
 	const settings = useFeedbackSettings()
+	const volume = useVolume()
 	const { vibrate, isSupported } = useVibrate()
 	return (name: Sound) => {
 		if (import.meta.server) return
 		if (settings.value.sound) {
-			if (name in samples) playSample(name as keyof typeof samples)
-			else play(sounds[name as keyof typeof sounds])
+			if (name in samples) playSample(name as keyof typeof samples, volume.value)
+			else play(sounds[name as keyof typeof sounds], volume.value)
 		}
 		const pattern = vibrations[name]
 		if (pattern && settings.value.vibration && isSupported.value) vibrate(pattern)
@@ -131,6 +153,7 @@ export function useFeedback() {
  */
 export function useTone() {
 	const settings = useFeedbackSettings()
+	const volume = useVolume()
 	return (ms: number, from = 640, to = from, gain = 0.09) => {
 		if (import.meta.server || !settings.value.sound) return
 		const ctx = audio()
@@ -144,7 +167,7 @@ export function useTone() {
 		const osc = ctx.createOscillator()
 		osc.frequency.setValueAtTime(from, start)
 		osc.frequency.exponentialRampToValueAtTime(to, end)
-		osc.connect(amp).connect(ctx.destination)
+		osc.connect(amp).connect(output(volume.value))
 		osc.start(start)
 		osc.stop(end)
 	}

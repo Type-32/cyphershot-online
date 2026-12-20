@@ -9,6 +9,7 @@
       "words": "Words and cards",
       "feedback": "Feedback",
       "access": "Access",
+      "settings": "Settings",
       "back": "Back to the game"
     },
     "roles": { "user": "Player", "moderator": "Moderator", "admin": "Admin" },
@@ -50,6 +51,8 @@
       "rounds": "Rounds",
       "duration": "Match time",
       "letters": "Letters",
+      "version": "Settings",
+      "versionFilter": "Settings version (0 for shipped values)",
       "from": "Started from",
       "to": "Started until",
       "total": "{count} matches",
@@ -115,6 +118,66 @@
       "when": "When",
       "player": "Player",
       "comment": "Comment"
+    },
+    "settings": {
+      "shipped": "shipped",
+      "shippedValues": "Load shipped values",
+      "discard": "Discard changes",
+      "save": "Save as new version",
+      "saved": "Saved as version {version}",
+      "saveFailed": "Not saved",
+      "stale": "Someone saved a newer version meanwhile. It is loaded now: make your change again.",
+      "current": "In force: version {version}, saved by {author}, {when}.",
+      "never": "In force: the shipped values (nothing saved yet).",
+      "how": "Each save becomes a new version. Running matches keep the version they started with.",
+      "readOnly": "Only admins can change settings.",
+      "history": "History",
+      "noHistory": "No versions saved yet.",
+      "noChanges": "Same values as the version before.",
+      "versionLabel": "Version {version}",
+      "matchesOn": "Matches on this version",
+      "volumeHelp": "Players start at this volume until they move their own slider. Applies at once.",
+      "cardsHelp": "{on} of {total} cards on. At least two must stay on. Applies from the next match.",
+      "addCard": "Add card",
+      "removeCard": "Remove card",
+      "cardOn": "{card} in play",
+      "low": "Low end",
+      "high": "High end",
+      "groups": {
+        "timers": "Timers",
+        "presence": "Presence",
+        "rounds": "Rounds",
+        "clue": "Clue",
+        "feel": "Sequence lengths",
+        "volume": "Sound",
+        "cards": "Scale word cards"
+      },
+      "labels": {
+        "timers": {
+          "inactivity": "Inactivity limit",
+          "warning": "Inactivity warning after",
+          "reconnect": "Reconnect window",
+          "pauseDelay": "Delay before the pause screen"
+        },
+        "presence": {
+          "offline": "Offline after",
+          "pollMatch": "Refresh during a match",
+          "pollLobby": "Refresh in the lobby"
+        },
+        "rounds": { "count": "Rounds", "tiebreak": "Classic tiebreak round after a tie" },
+        "clue": { "words": "Words per clue", "length": "Characters per clue" },
+        "feel": {
+          "sendMs": "Sending a clue (Morse)",
+          "receiveMs": "Receiving a clue (Morse)",
+          "impactMs": "Shot impact"
+        },
+        "volume": "Default volume"
+      },
+      "when": {
+        "next": "{min}–{max} {unit} · from the next match",
+        "now": "{min}–{max} {unit} · applies at once",
+        "nextPlain": "From the next match"
+      }
     },
     "access": {
       "grantTitle": "Give dashboard access",
