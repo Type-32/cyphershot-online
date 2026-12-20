@@ -56,7 +56,7 @@ export default defineNuxtConfig({
 	i18n: {
 		defaultLocale: 'en',
 		strategy: 'no_prefix',
-		locales: [{ code: 'en', language: 'en-US', files: ['en/common.json', 'en/identity.json', 'en/rooms.json', 'en/game.json', 'en/board.json'] }],
+		locales: [{ code: 'en', language: 'en-US', files: ['en/common.json', 'en/identity.json', 'en/rooms.json', 'en/game.json', 'en/board.json', 'en/admin.json'] }],
 	},
 
 	routeRules: {

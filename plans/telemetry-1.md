@@ -1,6 +1,6 @@
 # Telemetry 1: match data, feedback and the admin dashboard
 
-Status: step 1 is built (migration `0004_telemetry`). Steps 2 to 4 are not.
+Status: steps 1 and 2 are built (migration `0004_telemetry`; the dashboard at `/admin`). Steps 3 and 4 are not.
 
 Goal: see how every match went and how players felt, and change the game's numbers from a dashboard instead of the code.
 

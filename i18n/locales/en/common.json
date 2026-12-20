@@ -49,6 +49,7 @@
     }
   },
   "errors": {
+    "NOT_FOUND": "Page not found.",
     "INVALID_CREDENTIAL": "That account string does not match any account.",
     "SESSION_EXPIRED": "Your session has ended. Sign in again.",
     "SESSION_REVOKED": "You were signed in on another device.",
