@@ -292,6 +292,9 @@ onKeyStroke([' ', 'Escape'], (e) => {
 				<div class="flex justify-center">
 					<FxStamp :label="t('game.aborted.title')" color="error" />
 				</div>
+				<template #after>
+					<GameFeedback :game-id="aborted.id" abandoned />
+				</template>
 				<template #footer>
 					<UButton icon="i-lucide-arrow-left" :label="t('game.results.lobby')" autofocus @click="emit('dismiss')" />
 				</template>
@@ -320,7 +323,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 					</p>
 
 					<AnimatePresence mode="wait">
-						<GameResults v-if="shown.status === 'finished'" key="results" :board="board" :players="shown.players" @dismiss="emit('dismiss')" />
+						<GameResults v-if="shown.status === 'finished'" key="results" :board="board" :players="shown.players" :game-id="shown.id" @dismiss="emit('dismiss')" />
 						<GameSetup v-else-if="board.phase === 'setup'" key="setup" :board="board" :actions="actions" :seat="seat" :locked="paused" :warn="warn" />
 						<motion.div
 							v-else

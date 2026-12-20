@@ -1,6 +1,6 @@
 # Telemetry 1: match data, feedback and the admin dashboard
 
-Status: plan only. Nothing here is built.
+Status: step 1 is built (migration `0004_telemetry`). Steps 2 to 4 are not.
 
 Goal: see how every match went and how players felt, and change the game's numbers from a dashboard instead of the code.
 
@@ -27,16 +27,18 @@ Goal: see how every match went and how players felt, and change the game's numbe
 
 Mode, players and seats, start and end time, outcome or abandon reason, and the settings version it ran on.
 
-### Timeline (`game_event`: match, sequence number, time, seat, type, details)
+### Timeline (`game_event`: match, revision, index, time, match time, seat, type, details)
+
+Every event carries the match time in milliseconds with pauses taken out, so any duration (round, clue, shot) is the difference between two events.
 
 | Event | Details |
 | --- | --- |
 | Cards drawn, redrawn, accepted | The two scale cards; who redrew or accepted |
 | Round started | Round number, where each flag is |
-| Clue sent | Text, word count, seconds since the round started |
-| Shot fired | Guess, flag position, hit or miss, distance off, seconds since the clue could be read |
+| Clue sent | Text, word count |
+| Shot fired, shot resolved | `fired` when the guess is placed (its time; Co-op hides the first shot until both are in); `shot` when it resolves: guess, flag position, hit or miss, distance off in grid steps |
 | Flag replaced | New position (Classic) |
-| Paused, resumed | Who was missing and why (offline or inactive), how long it lasted |
+| Missing, returned, paused, resumed | Who was missing and why (offline or inactive); how long the pause lasted |
 | Vote, quit, abandoned, finished | Who, reason, final scores |
 
 Everything else is a query over these: match and round duration, hit rate per card pair, per word count and per round, miss distance, common clue words, how often and when matches pause or break.

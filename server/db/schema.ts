@@ -1,7 +1,8 @@
-import {boolean, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid} from "drizzle-orm/pg-core";
+import {boolean, date, index, integer, jsonb, pgTable, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid} from "drizzle-orm/pg-core";
 import {relations, sql} from "drizzle-orm";
 import type { Mode } from "../../shared/game";
 import type { Match } from "../utils/game/match";
+import type { EventType } from "../utils/game/telemetry";
 
 const createdUpdatedAtColumns = {
 	createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
@@ -26,6 +27,8 @@ export const user = pgTable("user", {
 	banned: boolean().notNull().default(false).$defaultFn(() => false),
 	banReason: text(),
 	banExpires: timestamp(),
+	/** Answer to "which similar games have you played?", asked once; null until answered. */
+	similarGames: text().array(),
 
 	...createdUpdatedAtColumns
 });
@@ -97,6 +100,43 @@ export const receipt = pgTable("receipt", {
 	roomId: uuid().notNull().references(() => room.id),
 	fingerprint: text().notNull(),
 }, t => [primaryKey({ columns: [t.userId, t.actionId] })])
+
+// Telemetry
+
+/** A match's timeline: one row per thing that happened, keyed by the game revision that recorded it. */
+export const gameEvent = pgTable("game_event", {
+	gameId: uuid().notNull().references(() => game.id, { onDelete: "cascade" }),
+	revision: integer().notNull(),
+	index: smallint().notNull(),
+	at: timestamp({ withTimezone: true }).notNull(),
+	/** Match time in ms at this event, pauses excluded; durations are differences. Null for matches started before it was tracked. */
+	active: integer(),
+	seat: smallint(),
+	type: text().$type<EventType>().notNull(),
+	data: jsonb().$type<Record<string, unknown>>().notNull(),
+}, t => [primaryKey({ columns: [t.gameId, t.revision, t.index] }), index("game_event_type").on(t.type, t.at)])
+
+/** The days (UTC) on which an account opened the game: daily active players. */
+export const userDay = pgTable("user_day", {
+	userId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
+	day: date({ mode: "string" }).notNull(),
+}, t => [primaryKey({ columns: [t.userId, t.day] }), index("user_day_day").on(t.day)])
+
+/** End-of-match feedback, one per player per match. Ratings 1–5, all optional. */
+export const feedback = pgTable("feedback", {
+	gameId: uuid().notNull().references(() => game.id, { onDelete: "cascade" }),
+	userId: text().notNull().references(() => user.id, { onDelete: "cascade" }),
+	fun: smallint(),
+	difficulty: smallint(),
+	clues: smallint(),
+	guessing: smallint(),
+	pace: smallint(),
+	effects: smallint(),
+	/** Abandoned matches: what went wrong. */
+	problems: text().array(),
+	comment: text(),
+	...createdUpdatedAtColumns,
+}, t => [primaryKey({ columns: [t.gameId, t.userId] })])
 
 // Relations
 

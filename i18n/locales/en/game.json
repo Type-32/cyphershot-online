@@ -95,6 +95,42 @@
       "ranks": ["Rookie", "Field Agent", "Operative", "Handler", "Spymaster", "Legend"],
       "lobby": "Back to lobby"
     },
+    "feedback": {
+      "title": "Feedback",
+      "open": "Tell us how it went",
+      "openAbandoned": "Tell us what went wrong",
+      "heading": "Letters to the editor",
+      "headingAbandoned": "What went wrong?",
+      "notice": "Match results are collected to improve the game.",
+      "comment": "Anything else? (optional)",
+      "send": "Send",
+      "thanks": "Thank you, your letter has been received.",
+      "ratings": {
+        "fun": { "label": "How fun was it?", "low": "Dull", "high": "Great fun" },
+        "difficulty": { "label": "How hard was it?", "low": "Too easy", "high": "Too hard" },
+        "clues": { "label": "Giving clues", "low": "Frustrating", "high": "Satisfying" },
+        "guessing": { "label": "Guessing", "low": "Frustrating", "high": "Satisfying" },
+        "pace": { "label": "Pace", "low": "Too slow", "high": "Too fast" },
+        "effects": { "label": "Effects and sound", "low": "Distracting", "high": "Immersive" }
+      },
+      "problems": {
+        "label": "What happened?",
+        "connection": "Connection problems",
+        "left": "A player left",
+        "confusing": "Confusing rules",
+        "slow": "Too slow",
+        "other": "Something else"
+      },
+      "similar": {
+        "label": "Which similar games have you played? (asked once)",
+        "wavelength": "Wavelength",
+        "codenames": "Codenames",
+        "crosswords": "Crosswords",
+        "wordle": "Wordle",
+        "party": "Other word or party games",
+        "none": "None"
+      }
+    },
     "paper": {
       "edition": "Late edition",
       "price": "One penny",

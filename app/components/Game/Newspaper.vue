@@ -55,6 +55,7 @@ onMounted(() => setTimeout(() => feedback(props.brief ? 'stamp' : 'win'), calm.v
 			<aside v-if="$slots.aside" class="border-current sm:border-l sm:ps-4"><slot name="aside" /></aside>
 		</div>
 
+		<slot name="after" />
 		<footer class="mt-4 flex justify-center border-t border-current pt-3"><slot name="footer" /></footer>
 	</motion.article>
 </template>

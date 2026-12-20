@@ -11,6 +11,7 @@ useHead({ title: () => t('identity.account.title') })
 const toast = useToast()
 const feedback = useFeedback()
 const { user, updateMe, signOut } = useMe()
+const { copy, copied } = useClipboard()
 
 const profile = reactive({ username: user.value?.username ?? '' })
 const saving = ref(false)
@@ -106,6 +107,12 @@ async function leave() {
 			<UForm :state="profile" :schema="profilePatch" class="space-y-4" @submit="save">
 				<UFormField :label="t('identity.signup.name')" :help="t('identity.signup.nameHelp')" name="username" :error="nameError || undefined" required>
 					<UInput v-model="profile.username" autocomplete="nickname" :maxlength="32" :readonly="saving" class="w-full" />
+				</UFormField>
+				<UFormField :label="t('identity.account.id')" :help="t('identity.account.idHelp')">
+					<div class="flex items-center gap-2">
+						<code class="min-w-0 flex-1 truncate rounded-sm bg-elevated px-2 py-1.5 font-mono text-sm">{{ user?.id }}</code>
+						<UButton color="neutral" variant="outline" :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'" :label="copied ? t('common.copied') : t('common.copy')" @click="copy(user?.id ?? '')" />
+					</div>
 				</UFormField>
 				<div class="flex items-center gap-4">
 					<div :class="{ 'animate-nudge': nameShake }" @animationend="nameShake = false">
