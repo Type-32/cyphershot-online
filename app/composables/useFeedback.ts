@@ -14,6 +14,8 @@ const sounds = {
 	miss: [['sine', 160, 90, 160, 0.3]],
 	round: [['triangle', 520, 520, 90, 0.07], ['triangle', 780, 780, 140, 0.07, 100]],
 	win: [['triangle', 523, 523, 140, 0.08], ['triangle', 659, 659, 140, 0.08, 130], ['triangle', 784, 784, 320, 0.09, 260]],
+	draw: [['triangle', 440, 440, 140, 0.08], ['triangle', 440, 440, 280, 0.08, 160]],
+	lose: [['triangle', 392, 392, 180, 0.08], ['triangle', 330, 330, 180, 0.08, 170], ['triangle', 262, 247, 460, 0.09, 340]],
 	alert: [['square', 440, 440, 120, 0.05], ['square', 330, 330, 180, 0.05, 160]],
 } satisfies Record<string, Voice[]>
 
@@ -30,7 +32,7 @@ const samples = {
 } satisfies Record<string, { src: string, slots?: number, stand: keyof typeof sounds }>
 
 const vibrations: Partial<Record<Sound, number[]>> = {
-	press: [8], stamp: [30], lock: [15], shot: [20], hit: [40, 40, 90], miss: [25], alert: [60, 50, 60], win: [30, 40, 30, 40, 120],
+	press: [8], stamp: [30], lock: [15], shot: [20], hit: [40, 40, 90], miss: [25], alert: [60, 50, 60], win: [30, 40, 30, 40, 120], draw: [40], lose: [120],
 	cannon: [120], impact: [60], bombs: [30, 30, 30],
 }
 

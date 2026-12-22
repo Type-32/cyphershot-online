@@ -3,6 +3,7 @@ import { promiseTimeout } from '@vueuse/core'
 import type { Point } from '#shared/game'
 import type { BoardView, MatchView } from '#shared/rooms'
 import { clientConfig, legacyConfig } from '#shared/settings'
+import type { Tool } from '~/utils/seats'
 
 // Development-only gallery: pushes fake views through the director so each Moment can be tuned in one tab.
 if (!import.meta.dev) throw createError({ status: 404 })
@@ -41,6 +42,9 @@ const log = ref<string[]>([])
 watch(current, item => item && log.value.unshift(JSON.stringify(item)))
 
 const mode = ref<'off' | 'aim' | 'plant'>('aim')
+const skin = ref<'plain' | 'aerial' | 'map'>('aerial')
+const tool = ref<Tool>('gun')
+const impactMs = ref(legacyConfig.feel.impactMs)
 const rejectNext = ref(false)
 const pending = ref(false)
 const attack = useTemplateRef<Board>('attack')
@@ -54,6 +58,7 @@ function push(change: (board: BoardView, game: Playing) => void) {
 	if (latest.value?.status === 'abandoned' || !latest.value) return
 	const game = structuredClone(toRaw(latest.value)) as Playing
 	game.revision++
+	game.config.feel.impactMs = impactMs.value
 	change(game.board, game)
 	latest.value = game
 }
@@ -145,6 +150,13 @@ onKeyStroke('s', () => skip())
 			<UFieldGroup>
 				<UButton v-for="item in (['off', 'aim', 'plant'] as const)" :key="item" :label="item" size="sm" :variant="mode === item ? 'solid' : 'outline'" @click="mode = item" />
 			</UFieldGroup>
+			<UFieldGroup>
+				<UButton v-for="item in (['plain', 'aerial', 'map'] as const)" :key="item" :label="item" size="sm" :variant="skin === item ? 'solid' : 'outline'" @click="skin = item" />
+			</UFieldGroup>
+			<UFieldGroup>
+				<UButton v-for="item in (['gun', 'bomber'] as const)" :key="item" :label="item" size="sm" :variant="tool === item ? 'solid' : 'outline'" @click="tool = item" />
+			</UFieldGroup>
+			<UInputNumber v-model="impactMs" :min="600" :max="6000" :step="100" size="sm" class="w-32" aria-label="Reveal length (ms)" />
 			<USwitch v-model="rejectNext" label="Reject next command" />
 			<UButton label="Skip beat (S)" size="sm" variant="ghost" @click="skip" />
 			<UButton label="Reconnect" size="sm" variant="ghost" @click="reconnects++" />
@@ -160,6 +172,9 @@ onKeyStroke('s', () => skip())
 				flag-team="blue"
 				:marks="view.board.attempts[0]?.marks ?? []"
 				perspective="attack"
+				:skin="skin === 'plain' ? undefined : skin"
+				:tool="tool"
+				:scars="skin === 'aerial' ? view.board.history.filter(s => s.lane === 0) : undefined"
 				:interactive="mode === 'aim' ? 'aim' : null"
 				:disabled="view.board.attempts[0]?.phase !== 'aiming'"
 				:pending="pending && mode === 'aim'"
@@ -174,6 +189,7 @@ onKeyStroke('s', () => skip())
 				flag-team="red"
 				:marks="view.board.attempts[1]?.marks ?? []"
 				perspective="defence"
+				:skin="skin === 'map' ? 'map' : undefined"
 				:interactive="mode === 'plant' && !view.board.attempts[1]?.target ? 'plant' : null"
 				:pending="pending && mode === 'plant'"
 				:beat="laneBeat(1)"

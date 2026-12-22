@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { motion } from 'motion-v'
+import type { Sound } from '~/composables/useFeedback'
 
 /** A front page of The Evening Courier: spins in like a newsreel, lands with a thud. */
 const props = defineProps<{
@@ -9,6 +10,8 @@ const props = defineProps<{
 	caption?: string
 	/** A small notice instead of a full front page. */
 	brief?: boolean
+	/** Plays as the page lands. */
+	sound: Sound
 }>()
 
 const { t, locale } = useI18n()
@@ -20,7 +23,7 @@ const today = new Date()
 const dateline = new Date(1944, today.getMonth(), today.getDate())
 	.toLocaleDateString(locale.value, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
-onMounted(() => setTimeout(() => feedback(props.brief ? 'stamp' : 'win'), calm.value ? 0 : 900))
+onMounted(() => setTimeout(() => feedback(props.sound), calm.value ? 0 : 900))
 </script>
 
 <template>

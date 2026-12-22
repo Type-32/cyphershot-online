@@ -25,15 +25,19 @@ void main() {
 }`
 
 const fragment = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 varying vec2 vUv;
 uniform sampler2D uPhoto;
 uniform float uTime;
 uniform float uTool;
 uniform float uCalm;
-uniform float uFlash;
+uniform float uFlash; // seconds since the muzzle flash
 uniform vec2 uRes;
-uniform vec4 uImpacts[4];
+uniform vec4 uImpacts[4]; // x, y, seconds since it landed, strength
 uniform vec2 uLook;
 uniform float uK;
 
@@ -67,8 +71,8 @@ void main() {
 	float flare = 0.0;
 	for (int i = 0; i < 4; i++) {
 		vec4 im = uImpacts[i];
-		float t = uTime - im.z;
-		if (im.w <= 0.0 || t < 0.0 || t > 1.4) continue;
+		float t = im.z;
+		if (im.w <= 0.0 || t > 1.4) continue;
 		vec2 d = uv - im.xy;
 		float r = length(d);
 		uv += d / (r + 0.0001) * sin(r * 90.0 - t * 26.0) * exp(-r * 8.0) * exp(-t * 3.0) * 0.012 * im.w;
@@ -117,7 +121,7 @@ void main() {
 	col += (hash(uv * uRes + fract(uTime * 7.0) * 100.0) - 0.5) * mix(0.09, 0.04, uCalm);
 	col *= 1.0 + (1.0 - uCalm) * 0.015 * sin(uTime * 61.0);
 	col += vec3(1.0, 0.78, 0.5) * min(flare, 1.2) * 0.9;
-	col += vec3(1.0, 0.95, 0.85) * exp(-(uTime - uFlash) * 9.0) * 0.6 * step(0.0, uTime - uFlash);
+	col += vec3(1.0, 0.95, 0.85) * exp(-uFlash * 9.0) * 0.6;
 	gl_FragColor = vec4(col, 1.0);
 }`
 
@@ -127,7 +131,9 @@ let ready = false
 let frame = 0
 const started = performance.now()
 const now = () => (performance.now() - started) / 1000
+// The shader gets each effect's age, not the running clock: 16-bit phone GPUs lose fractions of a large number.
 const impacts = new Float32Array(16)
+const landedAt = [0, 0, 0, 0]
 let nextImpact = 0
 let flashAt = -10
 const uniforms: Record<string, WebGLUniformLocation | null> = {}
@@ -193,11 +199,13 @@ function draw() {
 		el.height = height
 		gl.viewport(0, 0, width, height)
 	}
+	const time = now()
+	for (let i = 0; i < 4; i++) impacts[i * 4 + 2] = time - landedAt[i]!
 	gl.uniform1i(uniforms.uPhoto!, 0)
-	gl.uniform1f(uniforms.uTime!, now())
+	gl.uniform1f(uniforms.uTime!, time)
 	gl.uniform1f(uniforms.uTool!, props.tool === 'gun' ? 0 : 1)
 	gl.uniform1f(uniforms.uCalm!, calm.value ? 1 : 0)
-	gl.uniform1f(uniforms.uFlash!, flashAt)
+	gl.uniform1f(uniforms.uFlash!, time - flashAt)
 	gl.uniform2f(uniforms.uRes!, width, height)
 	gl.uniform4fv(uniforms.uImpacts!, impacts)
 	const still = calm.value ? 0 : 1
@@ -235,7 +243,9 @@ onBeforeUnmount(() => {
 defineExpose({
 	/** A shockwave at `x`, `y` (0–1 across the board's square), `strength` 1 for a shell. */
 	impact(x: number, y: number, strength = 1) {
-		impacts.set([x, y, now(), strength], (nextImpact++ % 4) * 4)
+		const slot = nextImpact++ % 4
+		landedAt[slot] = now()
+		impacts.set([x, y, 0, strength], slot * 4)
 	},
 	/** The gun's muzzle flash lights the whole view. */
 	flash() {

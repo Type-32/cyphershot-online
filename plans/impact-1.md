@@ -1,12 +1,12 @@
 # Impact 1: the shot reveal
 
-Status: not built.
+Status: step 1 is built. Steps 2 to 6 are not.
 
 Goal: make the moment a shot lands the high point of every round, for everyone watching it. The rules, the server and the scoring do not change, and there is no migration. This builds on `immersion-1.md`; its constraints still hold.
 
 ## 1. What is wrong today
 
-Found by reading the code. None of it has been reproduced yet; step 1 starts by doing that.
+Found by reading the code. The double crater and the label offsets were then reproduced; a reveal setting shorter than the strike caused the double crater even without skipping. The phone stutter could not be: desktop GPUs run `mediump` at full precision.
 
 | Problem | Cause | Fixed in |
 | --- | --- | --- |
@@ -115,11 +115,11 @@ For whoever wrote the clue: the Informant in Classic, the partner in Co-op. Same
 
 ## 6. Checks
 
-All on a throwaway PostgreSQL, never the production database.
+All on a throwaway PostgreSQL, never the production database. The copy under test needs its own `node_modules`: NuxtHub writes the database address into `node_modules/@nuxthub/db`, so a shared folder can point a running test server at production. Check the server's connections before the first write.
 
-- **Unit tests:** stages stay in order and the note ends inside the reveal at 600, 3000 and 6000 ms; the decisive rule for final rounds, tiebreaks and ties; a skipped reveal leaves one mark.
+- **Unit tests:** stages stay in order and the note ends inside the reveal at 600, 3000 and 6000 ms; the decisive rule for final rounds, tiebreaks and ties.
 - **Fairness:** screenshots of a hit and a miss at the same point match in every stage before the result, apart from random grain. The clipboard, announcement, "thinking" dots and re-planting prompt change only at the result.
-- **In the browser, each step:** one Co-op and one Classic match, both weapons, at 4×4 and 8×8; skipping in every stage; "Reduce effects"; WebGL switched off.
+- **In the browser, each step:** one Co-op and one Classic match, both weapons, at 4×4 and 8×8; skipping in every stage, which must leave exactly one mark; "Reduce effects"; WebGL switched off.
 - **Performance:** frame time during a blast with a full match of craters, on a desktop and at phone size.
 - **By you:** how it sounds, and frame rate on a real phone. Neither can be judged from here.
 

@@ -2,7 +2,7 @@
 import { coordinateLabel, roles, type Shot } from '#shared/game'
 import type { BoardView, Player } from '#shared/rooms'
 
-const props = defineProps<{ board: BoardView, players: Player[], gameId: string, rounds: number }>()
+const props = defineProps<{ board: BoardView, players: Player[], seat: number, gameId: string, rounds: number }>()
 defineEmits<{ dismiss: [] }>()
 
 const { t } = useI18n()
@@ -19,6 +19,11 @@ const grade = computed(() => {
 	// Thresholds as shares of the targets, so they hold for any number of rounds.
 	const share = coopScore.value / targets.value
 	return share === 1 ? 'perfect' : share >= 2 / 3 ? 'strong' : share >= 1 / 3 ? 'fair' : 'poor'
+})
+/** The paper reports one result to everybody; the sound is the viewer's own. */
+const sound = computed(() => {
+	if (grade.value === 'win') return seatTeam(mode.value, props.seat) === outcome.value ? 'win' : 'lose'
+	return ({ perfect: 'win', strong: 'win', fair: 'draw', draw: 'draw', poor: 'lose' } as const)[grade.value]
 })
 /** Co-op targets in the match: two per round. */
 const targets = computed(() => 2 * props.rounds)
@@ -70,6 +75,7 @@ onMounted(() => lobby.value?.$el?.focus())
 		:deck="deck"
 		:image="`/media/img/${picture}.jpg`"
 		:caption="t(`game.paper.caption.${picture}`)"
+		:sound="sound"
 	>
 		<p class="mb-2 font-bold uppercase tracking-widest text-xs">{{ t('game.paper.byline') }}</p>
 		<div class="sm:columns-2 sm:gap-5">

@@ -289,7 +289,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 		<p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
 
 		<AnimatePresence mode="wait">
-			<GameNewspaper v-if="aborted" key="aborted" class="my-10" brief :headline="t('game.paper.headline.aborted')" :deck="abortReason">
+			<GameNewspaper v-if="aborted" key="aborted" class="my-10" brief sound="stamp" :headline="t('game.paper.headline.aborted')" :deck="abortReason">
 				<div class="flex justify-center">
 					<FxStamp :label="t('game.aborted.title')" color="error" />
 				</div>
@@ -324,7 +324,7 @@ onKeyStroke([' ', 'Escape'], (e) => {
 					</p>
 
 					<AnimatePresence mode="wait">
-						<GameResults v-if="shown.status === 'finished'" key="results" :board="board" :players="shown.players" :game-id="shown.id" :rounds="shown.config.rounds" @dismiss="emit('dismiss')" />
+						<GameResults v-if="shown.status === 'finished'" key="results" :board="board" :players="shown.players" :seat="seat" :game-id="shown.id" :rounds="shown.config.rounds" @dismiss="emit('dismiss')" />
 						<GameSetup v-else-if="board.phase === 'setup'" key="setup" :board="board" :actions="actions" :seat="seat" :locked="paused" :warn="warn" />
 						<motion.div
 							v-else

@@ -70,6 +70,15 @@ const lines = computed(() => grid.value.flatMap(i => [false, true].map((across) 
 	return `M${points.join('L')}`
 })))
 const same = (a?: Point | null, b?: Point | null) => !!a && !!b && a.x === b.x && a.y === b.y
+/** Row letters and column numbers stand at the end of their own line, wherever the lens puts it. */
+function rowAt(y: number) {
+	const { left, top } = place(0, (last.value - y) / last.value)
+	return { left: `calc(${left} - 0.5rem)`, top }
+}
+function columnAt(x: number) {
+	const { left, top } = place(x / last.value, 1)
+	return { left, top: `calc(${top} + 0.35rem)` }
+}
 /** A grid point as field fractions from the top left. */
 const frac = (p: Point) => [p.x / last.value, (last.value - p.y) / last.value] as const
 const pos = (p: Point) => place(...frac(p))
@@ -149,7 +158,7 @@ const pits = computed(() => {
 const noteSide = (p: Point) => ({ right: p.x >= last.value - 1, below: p.y >= last.value - 1 })
 
 /** The weapon's own delivery, before the mark lands: about a second. A hit burns on in smoke. */
-async function strike(guess: Point, hit: boolean) {
+async function strike(guess: Point, hit: boolean, over: () => boolean) {
 	if (props.tool === 'gun') {
 		feedback('cannon')
 		lens.value?.flash()
@@ -157,6 +166,7 @@ async function strike(guess: Point, hit: boolean) {
 		tone(500, 900, 420, 0.03)
 		shell.value = guess
 		await promiseTimeout(550)
+		if (over()) return
 		shell.value = null
 		feedback('impact')
 		burst(guess, craters(guess)[0]!)
@@ -168,15 +178,21 @@ async function strike(guess: Point, hit: boolean) {
 	tone(1100, 1700, 450, 0.05)
 	bombs.value = craters(guess).map((c, i) => ({ id: nextFx++, p: guess, c, delay: i * 0.08 }))
 	await promiseTimeout(1050)
+	if (over()) return
 	bombs.value = []
 	for (const [i, c] of craters(guess).entries()) {
 		setTimeout(() => {
+			if (over()) return
 			burst(guess, c)
 			shake(guess, c, hit && i === 0 ? 1 : 0.55)
 			if (i % 2 === 0) feedback('bombs')
 		}, i * 110)
 	}
-	if (hit) setTimeout(() => burst(guess, { dx: 0, dy: 0, big: true }, true), 200)
+	if (hit) {
+		setTimeout(() => {
+			if (!over()) burst(guess, { dx: 0, dy: 0, big: true }, true)
+		}, 200)
+	}
 	await promiseTimeout(350)
 }
 
@@ -189,10 +205,6 @@ const crossAt = computed(() => hopAt.value ?? (mood.value !== 'idle' || (live.va
 const dragX = useMotionValue(0)
 const flagTilt = useTransform(useVelocity(dragX), tilt.speed, tilt.angle)
 
-watch(() => props.marks, (marks) => {
-	ghosts.value = []
-	if (marks.length < wiped.value) wiped.value = 0
-})
 watch(() => props.target, () => placed.value = null)
 watch(() => props.interactive, () => pick.value = null)
 watch(() => props.pending, (now, was) => {
@@ -297,12 +309,42 @@ function onDragEnd(event: PointerEvent) {
 	}
 }
 
-async function shotLanded({ guess, hit }: Shot) {
+// One reveal plays at a time. A newer beat, a skip or leaving the page makes the running one `over()`.
+let playing = 0
+function begin() {
+	const mine = ++playing
+	return () => mine !== playing
+}
+
+/** Ends the running reveal where it is and takes its half-finished pieces off the board. */
+function stop() {
+	playing++
+	shell.value = tracer.value = hopAt.value = null
+	bombs.value = []
+	fx('[data-wipe]', { scaleX: 0, opacity: 1 }, { duration: 0 })
+}
+
+/**
+ * The board as a beat leaves it, however early it ended. `caughtUp`: the presented view already holds
+ * what the beat showed, so nothing is added a second time.
+ */
+function settle(item: Beat, caughtUp: boolean) {
+	if (item.type === 'flagReplaced' && !caughtUp) placed.value = item.point
+	if (item.type !== 'shotResolved') return
+	if (!caughtUp && !ghosts.value.includes(item.shot)) ghosts.value = [...ghosts.value, item.shot]
+	if (item.shot.hit && props.perspective === 'defence') wiped.value = props.marks.length + ghosts.value.length
+}
+
+async function shotLanded(shot: Shot) {
+	const { guess, hit } = shot
+	const over = begin()
 	if (props.perspective === 'attack') {
 		cursor.value = guess
-		if (aerial.value && !calm.value) await strike(guess, hit)
+		if (aerial.value && !calm.value) await strike(guess, hit, over)
+		if (over()) return
 		if (hit && !calm.value) await promiseTimeout(beat.freeze)
-		ghosts.value = [...ghosts.value, { guess, hit }]
+		if (over()) return
+		ghosts.value = [...ghosts.value, shot]
 		feedback(hit ? 'hit' : 'miss')
 		if (!hit) {
 			mood.value = 'droop'
@@ -317,16 +359,19 @@ async function shotLanded({ guess, hit }: Shot) {
 	if (!calm.value) {
 		tracer.value = guess
 		await promiseTimeout(beat.commit)
+		if (over()) return
 		tracer.value = null
 	}
-	ghosts.value = [...ghosts.value, { guess, hit }]
+	ghosts.value = [...ghosts.value, shot]
 	feedback(hit ? 'hit' : 'miss')
 	if (!hit) {
 		if (!calm.value) fx('[data-flag]', { rotate: [0, -14, 10, -6, 0] }, { duration: draw })
 		return
 	}
 	await fx('[data-flag]', calm.value ? { opacity: 0 } : { rotate: 75, x: 28, y: -12, opacity: 0 }, { duration: draw })
+	if (over()) return
 	if (!calm.value) await fx('[data-wipe]', { scaleX: [0, 1] }, { duration: draw, ease: 'easeInOut' })
+	if (over()) return
 	wiped.value = props.marks.length + ghosts.value.length
 	if (!calm.value) {
 		await fx('[data-wipe]', { opacity: [1, 0] }, { duration: beat.touch / 1000 })
@@ -335,17 +380,21 @@ async function shotLanded({ guess, hit }: Shot) {
 }
 
 async function flagArrived(point: Point) {
-	if (!calm.value && !same(point, planted)) {
+	const over = begin()
+	const mine = same(point, planted)
+	planted = null
+	if (!calm.value && !mine) {
 		for (let i = 0; i < hops; i++) {
 			hopAt.value = { x: Math.floor(Math.random() * props.size), y: Math.floor(Math.random() * props.size) }
 			feedback('tick')
 			await promiseTimeout(beat.touch * (1 + i / 3)) // each hop slower than the last
+			if (over()) return
 		}
 		hopAt.value = point
 		await promiseTimeout(beat.touch * 2)
+		if (over()) return
 		hopAt.value = null
 	}
-	planted = null
 	placed.value = point
 	feedback('press')
 	await pushIn()
@@ -356,13 +405,23 @@ function wake() {
 	fx('[data-glow]', { opacity: [0, 1, 0] }, { duration: beat.moment / 1000 })
 }
 
-watch(() => props.beat, (item) => {
+// Watched together: when a reveal's last beat ends, the presented view catches up in the same tick.
+watch([() => props.beat, () => props.marks], ([item, marks], [before, old]) => {
+	const caughtUp = marks !== old
+	if (caughtUp) {
+		ghosts.value = []
+		if (marks.length < wiped.value) wiped.value = 0
+	}
+	if (item === before) return
+	stop()
+	if (before) settle(before, caughtUp)
 	stamp.value = false
 	if (mood.value === 'droop') mood.value = 'idle'
 	if (item?.type === 'shotResolved') void shotLanded(item.shot)
 	else if (item?.type === 'flagReplaced') void flagArrived(item.point)
 	else if (item?.type === 'clueArrived') wake()
 })
+onBeforeUnmount(() => playing++)
 
 defineExpose({
 	/** The last command failed: the pin lifts off or the flag returns to the tray, and the board flickers once. */
@@ -445,17 +504,17 @@ defineExpose({
 				<span
 					v-for="y in grid"
 					:key="`row-${y}`"
-					class="absolute right-[calc(100%+0.5rem)] -translate-y-1/2 font-mono text-xs transition-colors"
+					class="absolute -translate-x-full -translate-y-1/2 font-mono text-xs transition-colors"
 					:class="guides && cursor.y === y ? 'text-primary' : ink"
-					:style="{ top: `${(last - y) * 100 / last}%` }"
+					:style="rowAt(y)"
 					aria-hidden="true"
 				>{{ rowLetters[y] }}</span>
 				<span
 					v-for="x in grid"
 					:key="`col-${x}`"
-					class="absolute top-[calc(100%+0.35rem)] -translate-x-1/2 font-mono text-xs transition-colors"
+					class="absolute -translate-x-1/2 font-mono text-xs transition-colors"
 					:class="guides && cursor.x === x ? 'text-primary' : ink"
-					:style="{ left: `${x * 100 / last}%` }"
+					:style="columnAt(x)"
 					aria-hidden="true"
 				>{{ x + 1 }}</span>
 				<span class="axis-word absolute right-[calc(100%+1.6rem)] bottom-0">{{ axes.y[0] }}</span>
